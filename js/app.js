@@ -16,36 +16,33 @@ import { messagesPage } from './pages/messages.js';
 import { auditPage } from './pages/audit.js';
 import { settingsPage } from './pages/settings.js';
 import { subscriptionPage } from './pages/subscription.js';
-import { platformPage } from './pages/platform.js';
 
 const ROUTES = [
   { sep: 'العمل اليومي' },
   { path: 'dashboard', t: 'الرئيسية', icon: '🏠', page: dashboardPage },
-  { path: 'appointments', t: 'المواعيد', icon: '📅', perm: 'appointments.read', page: appointmentsPage },
-  { path: 'patients', t: 'المرضى', icon: '🧑‍⚕️', perm: 'patients.read', page: patientsPage },
+  { path: 'appointments', t: 'المواعيد', icon: '📅', perm: 'appointments.read', mod: 'appointments', page: appointmentsPage },
+  { path: 'patients', t: 'المرضى', icon: '🧑‍⚕️', perm: 'patients.read', mod: 'patients', page: patientsPage },
   { path: 'patient', hidden: true, perm: 'patients.read', page: patientPage },
-  { path: 'lab', t: 'المعمل والأشعة', icon: '🧪', perm: 'lab.read', page: labPage },
+  { path: 'lab', t: 'المعمل والأشعة', icon: '🧪', perm: 'lab.read', mod: 'lab', page: labPage },
   { sep: 'المالية' },
-  { path: 'billing', t: 'الفواتير', icon: '🧾', perm: 'billing.read', page: billingPage },
+  { path: 'billing', t: 'الفواتير', icon: '🧾', perm: 'billing.read', mod: 'billing', page: billingPage },
   { path: 'invoice', hidden: true, perm: 'billing.read', page: invoicePage },
-  { path: 'insurance', t: 'التعاقدات والمطالبات', icon: '🤝', perm: ['insurance.manage', 'claims.manage'], page: insurancePage },
-  { path: 'expenses', t: 'المصروفات', icon: '💸', perm: 'expenses.read', page: expensesPage },
-  { path: 'pricing', t: 'التسعير', icon: '🏷️', perm: 'pricing.manage', page: pricingPage },
-  { path: 'reports', t: 'التقارير', icon: '📊', perm: 'reports.financial', page: reportsPage },
+  { path: 'insurance', t: 'التعاقدات والمطالبات', icon: '🤝', perm: ['insurance.manage', 'claims.manage'], mod: 'insurance', page: insurancePage },
+  { path: 'expenses', t: 'المصروفات', icon: '💸', perm: 'expenses.read', mod: 'expenses', page: expensesPage },
+  { path: 'pricing', t: 'التسعير', icon: '🏷️', perm: 'pricing.manage', mod: 'pricing', page: pricingPage },
+  { path: 'reports', t: 'التقارير', icon: '📊', perm: 'reports.financial', mod: 'reports', page: reportsPage },
   { sep: 'التشغيل' },
-  { path: 'inventory', t: 'المخزن والمشتريات', icon: '📦', perm: ['inventory.read', 'purchasing.manage'], page: inventoryPage },
-  { path: 'hr', t: 'الموظفين والحضور', icon: '🕒', perm: ['attendance.record', 'hr.read'], page: hrPage },
-  { path: 'messages', t: 'الرسائل والتذكيرات', icon: '💬', perm: 'reminders.manage', page: messagesPage },
+  { path: 'inventory', t: 'المخزن والمشتريات', icon: '📦', perm: ['inventory.read', 'purchasing.manage'], mod: 'inventory', page: inventoryPage },
+  { path: 'hr', t: 'الموظفين والحضور', icon: '🕒', perm: ['attendance.record', 'hr.read'], mod: 'hr', page: hrPage },
+  { path: 'messages', t: 'الرسائل والتذكيرات', icon: '💬', perm: 'reminders.manage', mod: 'messages', page: messagesPage },
   { sep: 'الإدارة' },
   { path: 'staff', t: 'المستخدمين والصلاحيات', icon: '🔐', perm: 'staff.manage', page: staffPage },
-  { path: 'audit', t: 'سجل المراجعة', icon: '📜', perm: 'audit.read', page: auditPage },
+  { path: 'audit', t: 'سجل المراجعة', icon: '📜', perm: 'audit.read', mod: 'audit', page: auditPage },
   { path: 'settings', t: 'الإعدادات', icon: '⚙️', perm: 'settings.manage', page: settingsPage },
   { path: 'subscription', t: 'الاشتراك', icon: '💳', owner: true, page: subscriptionPage },
-  { sep: 'إدارة المنصة' },
-  { path: 'platform', t: 'كل العيادات المشتركة', icon: '🌐', platform: true, page: platformPage },
 ];
 const allowed = (r) => {
-  if (r.platform) return !!state.platformRole;
+  if (r.mod && !(state.clinic?.modules || []).includes(r.mod)) return false;
   if (r.owner) return ['owner', 'deputy_owner'].includes(state.clinic?.role);
   return !r.perm || (Array.isArray(r.perm) ? r.perm.some(can) : can(r.perm));
 };
@@ -64,6 +61,15 @@ async function loadContext() {
   }
 }
 
+const announceBox = document.createElement('div');
+const LV = { info: 'info', success: 'ok', warning: 'warn', critical: 'bad' };
+async function loadAnnouncements() {
+  const rows = await rpc('clinicos_my_announcements', { p_clinic: state.clinic.clinic_id }).catch(() => []);
+  const hidden = JSON.parse(localStorage.getItem('ann_hidden') || '[]');
+  announceBox.replaceChildren(...rows.filter((a) => !hidden.includes(a.id)).map((a) => h('div', { class: 'alert', style: a.level === 'critical' ? 'background:#fdecdf;color:#c2410c' : a.level === 'success' ? 'background:#e5f5ea;color:#15803d' : a.level === 'info' ? 'background:#e6f6f4;color:#0f766e' : '' },
+    h('b', {}, '📣 ' + a.title + ': '), a.body, ' ', h('a', { href: '#', style: 'float:left', onclick: (e) => { e.preventDefault(); localStorage.setItem('ann_hidden', JSON.stringify([...hidden, a.id])); loadAnnouncements(); } }, '✕'))));
+}
+
 function layout(route, content) {
   const nav = h('nav', { class: 'nav' });
   let pendingSep = null;
@@ -73,7 +79,8 @@ function layout(route, content) {
     if (pendingSep) { nav.append(h('div', { class: 'sep' }, pendingSep)); pendingSep = null; }
     nav.append(h('a', { href: '#/' + r.path, class: route?.path === r.path ? 'active' : '' }, h('span', {}, r.icon), r.t));
   }
-  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'brand' }, 'ClinicOS', h('small', {}, state.clinic.clinic_name)), nav,
+  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'brand' }, state.clinic.product?.name || 'ClinicOS', h('small', {}, state.clinic.clinic_name)), nav,
+    state.platformRole ? h('a', { href: 'admin.html', style: 'color:#fde68a;padding:8px 10px;display:block;margin-top:12px' }, '🌐 لوحة إدارة المنصة') : null,
     h('div', { class: 'sep', style: 'margin-top:20px' }, state.user.email),
     h('a', { href: '#', style: 'color:#ffb4a0;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.hash = ''; location.reload(); } }, '⎋ تسجيل الخروج'));
 
@@ -87,7 +94,7 @@ function layout(route, content) {
       h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: () => sidebar.classList.toggle('open') }, '☰'), h('h1', { id: 'page-title' }, route?.t || '')),
       h('div', { class: 'ctx' }, clinicSel, branchSel, h('span', { class: 'badge info' }, ROLE_AR[state.clinic.role] || state.clinic.role))),
     !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
-    content);
+    announceBox, content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   return h('div', { class: 'layout' }, sidebar, main);
 }
@@ -103,17 +110,11 @@ export async function render() {
   if (!state.user) { app.replaceChildren(loginPage()); return; }
   if (base === 'invite') { await acceptInvitationFromUrl(params.token); return; }
   if (!state.contexts.length || !state.clinic) await loadContext();
-  if (!state.clinic && state.platformRole) {
-    // platform admin without a clinic of their own: show the platform console only
-    const holder = h('div', { class: 'main' }, h('div', { class: 'topbar' }, h('h1', {}, '🌐 إدارة منصة ClinicOS'),
-      h('button', { class: 'btn', onclick: async () => { await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج')));
-    app.replaceChildren(holder);
-    try { holder.append(await platformPage({ refresh: render })); } catch (e) { holder.append(h('div', { class: 'card' }, errText(e))); }
-    return;
-  }
+  if (!state.clinic && state.platformRole) { location.href = 'admin.html'; return; }
   if (!state.clinic) { app.replaceChildren(onboardingPage(loadContext, render)); return; }
   if (!state.branch) { app.replaceChildren(h('div', { class: 'splash' }, 'لا توجد فروع متاحة لحسابك. تواصل مع مالك العيادة.')); return; }
 
+  loadAnnouncements();
   const route = ROUTES.find((r) => r.path === base) || ROUTES.find((r) => r.path === 'dashboard');
   const holder = h('div', {}, h('div', { class: 'empty' }, 'جارِ التحميل…'));
   app.replaceChildren(layout(route, holder));
