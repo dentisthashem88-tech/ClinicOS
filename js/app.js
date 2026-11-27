@@ -15,6 +15,8 @@ import { reportsPage } from './pages/reports.js';
 import { messagesPage } from './pages/messages.js';
 import { auditPage } from './pages/audit.js';
 import { settingsPage } from './pages/settings.js';
+import { subscriptionPage } from './pages/subscription.js';
+import { platformPage } from './pages/platform.js';
 
 const ROUTES = [
   { sep: 'العمل اليومي' },
@@ -38,13 +40,22 @@ const ROUTES = [
   { path: 'staff', t: 'المستخدمين والصلاحيات', icon: '🔐', perm: 'staff.manage', page: staffPage },
   { path: 'audit', t: 'سجل المراجعة', icon: '📜', perm: 'audit.read', page: auditPage },
   { path: 'settings', t: 'الإعدادات', icon: '⚙️', perm: 'settings.manage', page: settingsPage },
+  { path: 'subscription', t: 'الاشتراك', icon: '💳', owner: true, page: subscriptionPage },
+  { sep: 'إدارة المنصة' },
+  { path: 'platform', t: 'كل العيادات المشتركة', icon: '🌐', platform: true, page: platformPage },
 ];
-const allowed = (r) => !r.perm || (Array.isArray(r.perm) ? r.perm.some(can) : can(r.perm));
+const allowed = (r) => {
+  if (r.platform) return !!state.platformRole;
+  if (r.owner) return ['owner', 'deputy_owner'].includes(state.clinic?.role);
+  return !r.perm || (Array.isArray(r.perm) ? r.perm.some(can) : can(r.perm));
+};
 
 export function go(path) { location.hash = '#/' + path; }
 
 async function loadContext() {
-  state.contexts = (await rpc('clinicos_my_context')) || [];
+  const [ctx, pr] = await Promise.all([rpc('clinicos_my_context'), rpc('clinicos_my_platform_role').catch(() => null)]);
+  state.contexts = ctx || [];
+  state.platformRole = pr || null;
   const savedC = localStorage.getItem('clinic'), savedB = localStorage.getItem('branch');
   state.clinic = state.contexts.find((c) => c.clinic_id === savedC) || state.contexts[0] || null;
   if (state.clinic) {
@@ -75,7 +86,7 @@ function layout(route, content) {
     h('div', { class: 'topbar' },
       h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: () => sidebar.classList.toggle('open') }, '☰'), h('h1', { id: 'page-title' }, route?.t || '')),
       h('div', { class: 'ctx' }, clinicSel, branchSel, h('span', { class: 'badge info' }, ROLE_AR[state.clinic.role] || state.clinic.role))),
-    !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)}`) : null,
+    !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
     content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   return h('div', { class: 'layout' }, sidebar, main);
@@ -92,6 +103,14 @@ export async function render() {
   if (!state.user) { app.replaceChildren(loginPage()); return; }
   if (base === 'invite') { await acceptInvitationFromUrl(params.token); return; }
   if (!state.contexts.length || !state.clinic) await loadContext();
+  if (!state.clinic && state.platformRole) {
+    // platform admin without a clinic of their own: show the platform console only
+    const holder = h('div', { class: 'main' }, h('div', { class: 'topbar' }, h('h1', {}, '🌐 إدارة منصة ClinicOS'),
+      h('button', { class: 'btn', onclick: async () => { await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج')));
+    app.replaceChildren(holder);
+    try { holder.append(await platformPage({ refresh: render })); } catch (e) { holder.append(h('div', { class: 'card' }, errText(e))); }
+    return;
+  }
   if (!state.clinic) { app.replaceChildren(onboardingPage(loadContext, render)); return; }
   if (!state.branch) { app.replaceChildren(h('div', { class: 'splash' }, 'لا توجد فروع متاحة لحسابك. تواصل مع مالك العيادة.')); return; }
 
