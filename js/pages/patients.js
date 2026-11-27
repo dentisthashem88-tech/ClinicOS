@@ -48,6 +48,7 @@ export function newPatient(after) {
   });
 }
 
+const mod = (m) => (state.clinic.modules || []).includes(m);
 export async function patientPage({ id, params }) {
   const p = (await q(sb.from('patients').select('*').eq('id', id)))[0];
   if (!p) return h('div', { class: 'card empty' }, 'المريض غير موجود');
@@ -55,12 +56,12 @@ export async function patientPage({ id, params }) {
   const tabs = [
     ['info', 'البيانات', true, infoTab],
     ['medical', 'التاريخ المرضي', can('patients.medical_history'), medicalTab],
-    ['chart', 'رسم الأسنان', can('clinical.read'), chartTab],
-    ['plans', 'خطط العلاج', can('clinical.read') || can('billing.read'), plansTab],
-    ['visits', 'الزيارات والكشف', can('clinical.read') || can('clinical.write'), visitsTab],
-    ['appts', 'المواعيد', can('appointments.read'), apptsTab],
-    ['bills', 'الفواتير', can('billing.read'), billsTab],
-    ['coverage', 'التأمين والنقابة', can('insurance.manage') || can('billing.read'), coverageTab],
+    ['chart', 'رسم الأسنان', mod('dental_chart') && can('clinical.read'), chartTab],
+    ['plans', 'خطط العلاج', mod('treatment_plans') && (can('clinical.read') || can('billing.read')), plansTab],
+    ['visits', 'الزيارات والكشف', mod('clinical_notes') && (can('clinical.read') || can('clinical.write')), visitsTab],
+    ['appts', 'المواعيد', mod('appointments') && can('appointments.read'), apptsTab],
+    ['bills', 'الفواتير', mod('billing') && can('billing.read'), billsTab],
+    ['coverage', 'التأمين والنقابة', mod('insurance') && (can('insurance.manage') || can('billing.read')), coverageTab],
   ].filter((t) => t[2]);
   let cur = params.tab && tabs.find((t) => t[0] === params.tab) ? params.tab : 'info';
   const body = h('div', {});

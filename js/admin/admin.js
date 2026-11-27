@@ -1,0 +1,312 @@
+// ClinicOS Platform Console — separate from the clinic app
+import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR } from '../core.js';
+
+const S = { user: null, role: null, products: [], modules: [] };
+const ROLES = { super_admin: 'مدير عام', license_manager: 'مسؤول التراخيص', finance_admin: 'مسؤول مالي', support_agent: 'دعم فني', security_auditor: 'مراجع أمني' };
+const LEVEL = { info: ['معلومة', 'info'], success: ['خبر سار', 'ok'], warning: ['تنبيه', 'warn'], critical: ['هام جدًا', 'bad'] };
+const isSuper = () => S.role === 'super_admin';
+const can = (...roles) => roles.includes(S.role);
+const appUrl = (code) => location.origin + location.pathname.replace(/admin\.html$/, '') + (code ? '?program=' + code : '');
+
+const PAGES = [
+  { k: 'home', t: 'لوحة التحكم', i: '📊', f: homePage },
+  { k: 'clinics', t: 'العيادات', i: '🏥', f: clinicsPage },
+  { k: 'products', t: 'البرامج', i: '🧩', f: productsPage },
+  { k: 'plans', t: 'الباقات والأسعار', i: '💳', f: plansPage },
+  { k: 'modules', t: 'الوحدات والصفحات', i: '🎛️', f: modulesPage, roles: ['super_admin'] },
+  { k: 'announce', t: 'الإعلانات', i: '📣', f: announcePage, roles: ['super_admin', 'support_agent'] },
+  { k: 'admins', t: 'مسؤولو المنصة', i: '🛡️', f: adminsPage, roles: ['super_admin', 'security_auditor'] },
+  { k: 'events', t: 'سجل المنصة', i: '📜', f: eventsPage, roles: ['super_admin', 'security_auditor'] },
+];
+
+/* ------------------------------------------------------------------ shell */
+async function render() {
+  const app = document.getElementById('app');
+  const { data: { session } } = await sb.auth.getSession();
+  S.user = session?.user || null;
+  if (!S.user) return app.replaceChildren(loginBox());
+  if (!S.role) S.role = await rpc('clinicos_my_platform_role').catch(() => null);
+  if (!S.role) return app.replaceChildren(h('div', { class: 'auth', style: 'background:linear-gradient(135deg,#1e1b4b,#4338ca)' }, h('div', { class: 'box' },
+    h('h1', {}, 'غير مصرح'), h('p', {}, 'هذا الحساب (' + S.user.email + ') ليس من مسؤولي المنصة.'),
+    h('a', { href: appUrl() }, 'الذهاب لبرنامج العيادة'), ' · ', h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+  [S.products, S.modules] = await Promise.all([q(sb.from('clinicos_products').select('*').order('created_at')), q(sb.from('clinicos_modules').select('*').order('sort'))]);
+  const key = location.hash.replace('#/', '') || 'home';
+  const page = PAGES.find((p) => p.k === key && (!p.roles || p.roles.includes(S.role))) || PAGES[0];
+  const nav = h('nav', { class: 'nav' }, PAGES.filter((p) => !p.roles || p.roles.includes(S.role)).map((p) => h('a', { href: '#/' + p.k, class: p.k === page.k ? 'active' : '' }, h('span', {}, p.i), p.t)));
+  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'brand' }, 'منصة ClinicOS', h('small', {}, 'لوحة إدارة المنصة — ' + (ROLES[S.role] || S.role))), nav,
+    h('div', { class: 'sep', style: 'margin-top:20px' }, S.user.email),
+    h('a', { href: appUrl(), style: 'color:#c7d2fe;padding:8px 10px;display:block' }, '↩ برنامج العيادة'),
+    h('a', { href: '#', style: 'color:#fca5a5;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, '⎋ تسجيل الخروج'));
+  const holder = h('div', {}, h('div', { class: 'empty' }, 'جارِ التحميل…'));
+  const main = h('main', { class: 'main' }, h('div', { class: 'topbar' }, h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: () => sidebar.classList.toggle('open') }, '☰'), h('h1', {}, page.t))), holder);
+  app.replaceChildren(h('div', { class: 'layout' }, sidebar, main));
+  try { holder.replaceChildren(await page.f()); } catch (e) { console.error(e); holder.replaceChildren(h('div', { class: 'card' }, 'حدث خطأ: ', errText(e))); }
+}
+function loginBox() {
+  const f = form([{ k: 'email', t: 'البريد الإلكتروني', type: 'email', req: true, full: true }, { k: 'password', t: 'كلمة المرور', type: 'password', req: true, full: true }]);
+  return h('div', { class: 'auth', style: 'background:linear-gradient(135deg,#1e1b4b,#4338ca)' }, h('div', { class: 'box' },
+    h('h1', { style: 'color:#4338ca' }, 'منصة ClinicOS'), h('p', { class: 'muted' }, 'دخول مسؤولي المنصة'), f,
+    h('button', { class: 'btn primary', style: 'width:100%;justify-content:center;margin-top:14px;background:#4338ca;border-color:#4338ca', onclick: async () => {
+      if (!f.reportValidity()) return;
+      const { error } = await sb.auth.signInWithPassword(formData(f)); if (error) toast(errText(error), true);
+    } }, 'دخول')));
+}
+const refresh = () => render();
+
+/* ------------------------------------------------------------ scope picker */
+// returns {el, get()} — choose where an action applies: all / product / selected clinics
+function scopePicker(clinics, preset) {
+  const box = h('div', { class: 'scope full' });
+  const sel = h('select', { style: 'width:auto' }, h('option', { value: 'all' }, 'كل العيادات'), h('option', { value: 'product' }, 'كل عيادات برنامج معين'), h('option', { value: 'clinics' }, 'عيادات محددة'));
+  const prod = h('select', { style: 'width:auto' }, S.products.map((p) => h('option', { value: p.id }, p.name_ar)));
+  const list = h('div', { style: 'max-height:180px;overflow:auto;margin-top:6px' }, (clinics || []).map((c) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', value: c.clinic_id, checked: preset?.includes(c.clinic_id) }), c.name, h('span', { class: 'muted' }, ' — ' + (c.product_name || '')))));
+  const sync = () => { prod.style.display = sel.value === 'product' ? '' : 'none'; list.style.display = sel.value === 'clinics' ? '' : 'none'; };
+  sel.addEventListener('change', sync);
+  if (preset?.length) sel.value = 'clinics';
+  sync();
+  box.append(h('div', { class: 'row' }, h('b', {}, 'تطبيق على: '), sel, prod), list);
+  return { el: box, get: () => ({ scope: sel.value, product: sel.value === 'product' ? prod.value : null, clinics: sel.value === 'clinics' ? [...list.querySelectorAll('input:checked')].map((i) => i.value) : null }) };
+}
+function validScope(s) { if (s.scope === 'clinics' && !s.clinics?.length) throw new Error('اختر عيادة واحدة على الأقل'); return s; }
+
+/* ------------------------------------------------------------------ home */
+async function homePage() {
+  const [clinics, ov] = await Promise.all([rpc('clinicos_platform_clinics'), rpc('clinicos_platform_overview').catch(() => ({}))]);
+  const now = Date.now();
+  const live = clinics.filter((c) => ['active', 'trial'].includes(c.status) && new Date(c.expires_at) > now);
+  const paid = clinics.filter((c) => c.status === 'active' && new Date(c.expires_at) > now);
+  const soon = clinics.filter((c) => new Date(c.expires_at) > now && new Date(c.expires_at) - now < 7 * 864e5).sort((a, b) => new Date(a.expires_at) - new Date(b.expires_at));
+  const stat = (l, v, c) => h('div', { class: 'card stat' }, h('div', { class: 'v', style: c ? 'color:' + c : '' }, v), h('div', { class: 'l' }, l));
+  const byProduct = S.products.map((p) => ({ name: p.name_ar, total: clinics.filter((c) => c.product_id === p.id).length, live: live.filter((c) => c.product_id === p.id).length, active: p.active }));
+  return h('div', {},
+    h('div', { class: 'grid g4' }, stat('إجمالي العيادات', clinics.length), stat('اشتراكات سارية', live.length, '#15803d'), stat('مدفوعة', paid.length), stat('تجريبية', live.length - paid.length)),
+    h('div', { class: 'grid g4' }, stat('تنتهي خلال 7 أيام', soon.length, soon.length ? '#c2410c' : ''), stat('طلبات تجديد', ov.license_requests ?? 0), stat('إجمالي المرضى على المنصة', clinics.reduce((s, c) => s + +c.patients, 0)), stat('البرامج', S.products.length)),
+    h('div', { class: 'card' }, h('h2', {}, 'العيادات حسب البرنامج'), table([{ t: 'البرنامج', k: 'name' }, { t: 'العيادات', k: 'total' }, { t: 'سارية', k: 'live' }, { t: 'الحالة', f: (r) => statusBadge(r.active ? 'active' : 'suspended') }], byProduct)),
+    h('div', { class: 'card' }, h('h2', {}, '⚠️ اشتراكات تنتهي قريبًا'), table([{ t: 'العيادة', k: 'name' }, { t: 'المالك', k: 'owner_email' }, { t: 'ينتهي', f: (r) => d(r.expires_at) }, { t: '', f: (r) => h('button', { class: 'btn sm primary', onclick: () => clinicDetail(r.clinic_id) }, 'فتح') }], soon, 'لا يوجد')));
+}
+
+/* --------------------------------------------------------------- clinics */
+async function clinicsPage() {
+  const clinics = await rpc('clinicos_platform_clinics');
+  let fProd = '', fStatus = '', text = '';
+  const selected = new Set();
+  const listBox = h('div', {});
+  const now = Date.now();
+  const draw = () => {
+    const rows = clinics.filter((c) => (!fProd || c.product_id === fProd) && (!fStatus || (fStatus === 'expired' ? new Date(c.expires_at) < now : c.status === fStatus))
+      && (!text || (c.name + ' ' + (c.owner_email || '') + ' ' + (c.clinic_code || '')).toLowerCase().includes(text.toLowerCase())));
+    listBox.replaceChildren(table([
+      { t: h('input', { type: 'checkbox', style: 'width:auto', onchange: (e) => { rows.forEach((r) => e.target.checked ? selected.add(r.clinic_id) : selected.delete(r.clinic_id)); draw(); } }),
+        f: (r) => h('input', { type: 'checkbox', style: 'width:auto', checked: selected.has(r.clinic_id), onchange: (e) => { e.target.checked ? selected.add(r.clinic_id) : selected.delete(r.clinic_id); bar(); } }) },
+      { t: 'العيادة', f: (r) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); clinicDetail(r.clinic_id); } }, h('b', {}, r.name), h('div', { class: 'muted', style: 'font-size:12px' }, r.owner_email || '')) },
+      { t: 'البرنامج', f: (r) => badge(r.product_name, 'info') }, { t: 'الاشتراك', f: (r) => h('span', {}, statusBadge(r.status), r.pending_license ? badge('طلب تجديد', 'warn') : '') },
+      { t: 'ينتهي', f: (r) => { const left = Math.ceil((new Date(r.expires_at) - now) / 864e5); return h('span', { style: left < 7 ? 'color:#c2410c;font-weight:600' : '' }, d(r.expires_at) + (left > 0 ? ` (${left})` : ' (منتهي)')); } },
+      { t: 'فروع', f: (r) => r.branches + '/' + r.included_branches }, { t: 'مرضى', k: 'patients' }, { t: 'مستخدمين', k: 'staff' }, { t: 'آخر نشاط', f: (r) => dt(r.last_activity) },
+      { t: '', f: (r) => h('button', { class: 'btn sm', onclick: () => clinicDetail(r.clinic_id) }, 'إدارة') }], rows, 'لا توجد عيادات'));
+    bar();
+  };
+  const barBox = h('div', { class: 'row', style: 'margin:10px 0' });
+  const bar = () => barBox.replaceChildren(selected.size ? h('span', { class: 'badge info' }, `محدد: ${selected.size}`) : h('span', { class: 'muted' }, 'حدد عيادات لتطبيق إجراء جماعي، أو استخدم "تطبيق على" في كل إجراء'),
+    h('span', { class: 'spacer' }),
+    can('super_admin', 'license_manager') ? h('button', { class: 'btn', onclick: () => bulkExtend(clinics, [...selected]) }, '⏩ تمديد / تغيير اشتراكات') : null,
+    isSuper() ? h('button', { class: 'btn', onclick: () => bulkModule(clinics, [...selected]) }, '🎛️ تفعيل/إيقاف صفحة') : null,
+    can('super_admin', 'support_agent') ? h('button', { class: 'btn', onclick: () => newAnnouncement(clinics, [...selected]) }, '📣 إرسال إعلان') : null);
+  const filters = h('div', { class: 'row' },
+    h('input', { placeholder: 'بحث بالاسم أو البريد أو الكود…', style: 'max-width:300px', oninput: (e) => { text = e.target.value; draw(); } }),
+    h('select', { style: 'width:auto', onchange: (e) => { fProd = e.target.value; draw(); } }, h('option', { value: '' }, 'كل البرامج'), S.products.map((p) => h('option', { value: p.id }, p.name_ar))),
+    h('select', { style: 'width:auto', onchange: (e) => { fStatus = e.target.value; draw(); } }, [['', 'كل الحالات'], ['active', 'مدفوع'], ['trial', 'تجريبي'], ['suspended', 'موقوف'], ['expired', 'منتهي']].map(([v, l]) => h('option', { value: v }, l))));
+  draw();
+  return h('div', { class: 'card' }, filters, barBox, listBox);
+}
+
+async function clinicDetail(id) {
+  const [x, clinics] = await Promise.all([rpc('clinicos_platform_clinic_detail', { p_clinic: id }), rpc('clinicos_platform_clinics')]);
+  const c = x.clinic, s = x.subscription || {}, me = clinics.find((r) => r.clinic_id === id);
+  const prod = S.products.find((p) => p.id === c.product_id);
+  const body = h('div', {});
+  const tabs = h('div', { class: 'tabs' });
+  let cur = 'sub';
+  const panes = {
+    sub: () => h('div', {},
+      h('p', {}, 'الحالة: ', statusBadge(s.status), ' — ينتهي ', h('b', {}, d(s.expires_at)), ' — فروع مشمولة: ', s.included_branches),
+      can('super_admin', 'license_manager') ? h('div', { class: 'row' },
+        [30, 90, 180, 365].map((n) => h('button', { class: 'btn', onclick: () => formModal(`تمديد ${n} يوم`, [{ k: 'note', t: 'ملاحظة (مثال: دفع نقدي — إيصال 12)', req: true, full: true }], async (v) => {
+          await rpc('clinicos_platform_extend_subscriptions', { p_scope: 'clinics', p_product: null, p_clinics: [id], p_days: n, p_status: 'active', p_note: v.note }); toast('تم التمديد'); clinicDetail(id);
+        }) }, '+' + n + ' يوم')),
+        h('button', { class: 'btn primary', onclick: () => formModal('ضبط الاشتراك يدويًا', [
+          { k: 'status', t: 'الحالة', type: 'select', value: s.status, options: [['active', 'مدفوع'], ['trial', 'تجريبي'], ['suspended', 'موقوف'], ['expired', 'منتهي']] },
+          { k: 'until', t: 'ينتهي في', type: 'date', req: true, value: (s.expires_at || '').slice(0, 10) }, { k: 'branches', t: 'عدد الفروع', type: 'number', value: s.included_branches, min: 1 },
+          { k: 'note', t: 'ملاحظة', req: true, full: true }], async (v) => {
+          await rpc('clinicos_set_clinic_subscription', { p_clinic: id, p_status: v.status, p_expires_at: new Date(v.until + 'T23:59:59').toISOString(), p_included_branches: +v.branches || null, p_note: v.note }); toast('تم الحفظ'); clinicDetail(id);
+        }) }, 'ضبط يدوي'),
+        h('button', { class: 'btn', onclick: () => issueCode(id) }, '🔑 كود تفعيل'),
+        s.status !== 'suspended' ? h('button', { class: 'btn danger', onclick: () => formModal('إيقاف العيادة', [{ k: 'note', t: 'سبب الإيقاف', req: true, full: true }], async (v) => {
+          await rpc('clinicos_set_clinic_subscription', { p_clinic: id, p_status: 'suspended', p_expires_at: s.expires_at, p_included_branches: null, p_note: v.note }); toast('تم الإيقاف — العيادة في وضع القراءة فقط'); clinicDetail(id);
+        }) }, '⛔ إيقاف') : null) : null),
+    modules: () => h('div', {},
+      h('p', { class: 'muted' }, 'الصفحات المفعلة لهذه العيادة. الافتراضي يأتي من البرنامج (' + (prod?.name_ar || '') + ')، ويمكنك فتح أو قفل أي صفحة لهذه العيادة فقط.'),
+      h('div', { class: 'mod-grid' }, S.modules.map((m) => {
+        const on = x.modules.includes(m.code), ov = x.overrides[m.code];
+        return h('div', { class: 'mod ' + (on ? 'on' : 'off') }, h('div', {}, h('b', {}, m.label_ar), h('div', { style: 'font-size:11px' }, ov === undefined ? 'افتراضي البرنامج' : 'مخصص لهذه العيادة')),
+          isSuper() && !m.core ? h('div', { class: 'row', style: 'gap:4px' },
+            h('button', { class: 'btn sm', onclick: () => run(async () => { await rpc('clinicos_platform_set_module', { p_scope: 'clinics', p_product: null, p_clinics: [id], p_module: m.code, p_enabled: !on }); clinicDetail(id); }) }, on ? 'قفل' : 'فتح'),
+            ov !== undefined ? h('button', { class: 'btn sm', title: 'رجوع لافتراضي البرنامج', onclick: () => run(async () => { await rpc('clinicos_platform_set_module', { p_scope: 'clinics', p_product: null, p_clinics: [id], p_module: m.code, p_enabled: null }); clinicDetail(id); }) }, '↺') : null) : (m.core ? h('span', { class: 'muted', style: 'font-size:11px' }, 'أساسية') : null));
+      }))),
+    info: () => h('div', {},
+      h('div', { class: 'grid g3' }, h('div', {}, h('div', { class: 'muted' }, 'الكود'), c.clinic_code), h('div', {}, h('div', { class: 'muted' }, 'تاريخ التسجيل'), d(c.created_at)),
+        h('div', {}, h('div', { class: 'muted' }, 'البرنامج'), isSuper() ? h('select', { onchange: (e) => run(async () => { await rpc('clinicos_platform_set_clinic_product', { p_clinic: id, p_product: e.target.value }); clinicDetail(id); }, 'تم نقل العيادة للبرنامج الجديد') },
+          S.products.map((p) => h('option', { value: p.id, selected: p.id === c.product_id }, p.name_ar))) : prod?.name_ar)),
+      h('h3', {}, 'الاستخدام'), h('p', {}, `مرضى: ${x.usage.patients} · مواعيد آخر 30 يوم: ${x.usage.appointments_30d} · فواتير آخر 30 يوم: ${x.usage.invoices_30d}`),
+      h('h3', {}, 'الفروع'), table([{ t: 'الفرع', k: 'name' }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'مدفوع حتى', f: (r) => r.is_primary ? 'رئيسي' : d(r.paid_until) }], x.branches),
+      h('h3', {}, 'المستخدمين'), table([{ t: 'البريد', k: 'email' }, { t: 'الدور', f: (r) => ROLE_AR[r.role] || r.role }, { t: 'الحالة', f: (r) => statusBadge(r.active ? 'active' : 'suspended') }], x.members),
+      h('h3', {}, 'آخر النشاط'), table([{ t: 'الوقت', f: (r) => dt(r.created_at) }, { t: 'العملية', k: 'action' }], x.recent)),
+    msg: () => { const f = form([{ k: 'title', t: 'العنوان', req: true, full: true }, { k: 'body', t: 'النص', type: 'textarea', req: true, full: true }, { k: 'level', t: 'الأهمية', type: 'select', options: Object.entries(LEVEL).map(([k, v]) => [k, v[0]]) }]);
+      return h('div', {}, h('p', { class: 'muted' }, 'إعلان يظهر لكل مستخدمي هذه العيادة فقط داخل البرنامج.'), f,
+        h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => { if (!f.reportValidity()) return; const v = formData(f); run(() => rpc('clinicos_platform_announce', { p_scope: 'clinic', p_product: null, p_clinic: id, p_title: v.title, p_body: v.body, p_level: v.level, p_ends_at: null }), 'تم إرسال الإعلان'); } }, 'إرسال')); },
+  };
+  const names = { sub: 'الاشتراك', modules: 'الصفحات', info: 'البيانات والاستخدام', msg: 'إعلان للعيادة' };
+  const draw = () => { tabs.replaceChildren(...Object.keys(panes).map((k) => h('button', { class: k === cur ? 'active' : '', onclick: () => { cur = k; draw(); } }, names[k]))); body.replaceChildren(panes[cur]()); };
+  draw();
+  modal('🏥 ' + c.name + (me?.owner_email ? ' — ' + me.owner_email : ''), h('div', { style: 'min-width:min(680px,90vw)' }, tabs, body), []);
+}
+
+function issueCode(id) {
+  formModal('كود تفعيل', [{ k: 'until', t: 'الاشتراك يمتد حتى', type: 'date', req: true, value: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) },
+    { k: 'redeem', t: 'صالح للاستخدام حتى', type: 'date', req: true, value: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) }], async (v) => {
+    const res = await rpc('clinicos_issue_activation_codes', { p_clinics: [id], p_until: new Date(v.until + 'T23:59:59').toISOString(), p_redeem_before: new Date(v.redeem + 'T23:59:59').toISOString(), p_branch: null });
+    const code = res?.[0]?.activation_code;
+    modal('كود التفعيل (يظهر مرة واحدة)', h('div', {}, h('input', { value: code, readonly: true, style: 'font-size:20px;text-align:center;direction:ltr', onclick: (e) => e.target.select() }),
+      h('p', { class: 'muted' }, 'يدخله مالك العيادة من صفحة "الاشتراك" في البرنامج.')), [{ t: '📋 نسخ', fn: () => navigator.clipboard.writeText(code).then(() => toast('تم النسخ')) }]);
+  });
+}
+function bulkExtend(clinics, preset) {
+  const sp = scopePicker(clinics, preset);
+  formModal('تمديد / تغيير الاشتراكات', [{ k: 'days', t: 'عدد الأيام (سالب للخصم)', type: 'number', req: true, value: 30 },
+    { k: 'status', t: 'تغيير الحالة إلى', type: 'select', options: [['', 'بدون تغيير'], ['active', 'مدفوع'], ['trial', 'تجريبي'], ['suspended', 'موقوف']] },
+    { k: 'note', t: 'ملاحظة (مثال: تعويض عن عطل، عرض رمضان…)', req: true, full: true }], async (v) => {
+    const s = validScope(sp.get());
+    const n = await rpc('clinicos_platform_extend_subscriptions', { p_scope: s.scope, p_product: s.product, p_clinics: s.clinics, p_days: +v.days, p_status: v.status || null, p_note: v.note });
+    toast(`تم التطبيق على ${n} عيادة`); refresh();
+  });
+  document.querySelector('.modal form').prepend(sp.el);
+}
+function bulkModule(clinics, preset) {
+  const sp = scopePicker(clinics, preset);
+  formModal('تفعيل / إيقاف صفحة', [{ k: 'module', t: 'الصفحة', type: 'select', req: true, options: S.modules.filter((m) => !m.core).map((m) => [m.code, m.label_ar]) },
+    { k: 'mode', t: 'الإجراء', type: 'select', options: [['on', 'فتح الصفحة'], ['off', 'قفل الصفحة'], ['reset', 'رجوع لافتراضي البرنامج']] }], async (v) => {
+    const s = validScope(sp.get());
+    const n = await rpc('clinicos_platform_set_module', { p_scope: s.scope, p_product: s.product, p_clinics: s.clinics, p_module: v.module, p_enabled: v.mode === 'reset' ? null : v.mode === 'on' });
+    toast(s.scope === 'product' ? 'تم تغيير افتراضي البرنامج لكل عياداته' : `تم التطبيق (${n})`); refresh();
+  });
+  document.querySelector('.modal form').prepend(sp.el);
+}
+function newAnnouncement(clinics, preset) {
+  const sp = scopePicker(clinics, preset);
+  formModal('إعلان جديد', [{ k: 'title', t: 'العنوان', req: true, full: true }, { k: 'body', t: 'النص', type: 'textarea', req: true, full: true },
+    { k: 'level', t: 'الأهمية', type: 'select', options: Object.entries(LEVEL).map(([k, v]) => [k, v[0]]) }, { k: 'ends', t: 'يختفي في (اختياري)', type: 'date' }], async (v) => {
+    const s = validScope(sp.get());
+    const ends = v.ends ? new Date(v.ends + 'T23:59:59').toISOString() : null;
+    if (s.scope === 'clinics') { for (const c of s.clinics) await rpc('clinicos_platform_announce', { p_scope: 'clinic', p_product: null, p_clinic: c, p_title: v.title, p_body: v.body, p_level: v.level, p_ends_at: ends }); }
+    else await rpc('clinicos_platform_announce', { p_scope: s.scope, p_product: s.product, p_clinic: null, p_title: v.title, p_body: v.body, p_level: v.level, p_ends_at: ends });
+    toast('تم نشر الإعلان'); refresh();
+  });
+  document.querySelector('.modal form').prepend(sp.el);
+}
+
+/* -------------------------------------------------------------- products */
+async function productsPage() {
+  const clinics = await rpc('clinicos_platform_clinics');
+  const editor = (p = {}) => {
+    const f = form([{ k: 'name_ar', t: 'اسم البرنامج', req: true, value: p.name_ar, ph: 'مثال: ClinicOS عيون' },
+      ...(p.id ? [] : [{ k: 'code', t: 'الكود (إنجليزي صغير، يظهر في رابط التسجيل)', req: true, ph: 'eye' }]),
+      { k: 'tagline', t: 'وصف مختصر', value: p.tagline, full: true }, { k: 'trial_days', t: 'أيام الفترة التجريبية', type: 'number', value: p.trial_days ?? 14 },
+      { k: 'accent_color', t: 'اللون', type: 'color', value: p.accent_color || '#0f766e' }, ...(p.id ? [{ k: 'active', t: 'متاح للتسجيل', type: 'checkbox', value: p.active }] : [])]);
+    const mods = h('div', { class: 'mod-grid full' }, S.modules.map((m) => h('label', { class: 'mod' }, h('span', {}, m.label_ar, h('div', { class: 'muted', style: 'font-size:11px' }, m.description || '')),
+      h('input', { type: 'checkbox', value: m.code, style: 'width:auto', checked: m.core || (p.modules || S.modules.map((x) => x.code)).includes(m.code), disabled: m.core }))));
+    f.append(h('div', { class: 'full' }, h('b', {}, 'الصفحات المتاحة في هذا البرنامج:')), mods);
+    modal(p.id ? 'تعديل ' + p.name_ar : 'برنامج جديد', f, [{ t: 'حفظ', cls: 'primary', fn: async (close) => {
+      if (!f.reportValidity()) return;
+      const v = formData(f); v.modules = [...mods.querySelectorAll('input:checked')].map((i) => i.value); v.trial_days = +v.trial_days;
+      try { await rpc('clinicos_platform_save_product', { p_id: p.id || null, p_data: v }); close(); toast('تم الحفظ'); refresh(); } catch (e) { toast(errText(e), true); }
+    } }]);
+  };
+  return h('div', {},
+    isSuper() ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('h2', { style: 'margin:0' }, 'البرامج التي تديرها المنصة'),
+      h('p', { class: 'muted', style: 'margin:4px 0 0' }, 'كل برنامج يخدم تخصصًا طبيًا مختلفًا بصفحاته وباقاته ورابط تسجيل خاص به، وكلها على نفس المنصة.')), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn primary', onclick: () => editor() }, '＋ برنامج جديد'))) : null,
+    ...S.products.map((p) => h('div', { class: 'card', style: 'border-inline-start:5px solid ' + (p.accent_color || '#0f766e') },
+      h('div', { class: 'row' }, h('b', { style: 'font-size:18px' }, p.name_ar), badge(p.code), statusBadge(p.active ? 'active' : 'suspended'), h('span', { class: 'muted' }, p.tagline || ''), h('span', { class: 'spacer' }),
+        h('span', {}, clinics.filter((c) => c.product_id === p.id).length + ' عيادة'), isSuper() ? h('button', { class: 'btn sm', onclick: () => editor(p) }, 'تعديل') : null),
+      h('p', {}, 'رابط التسجيل: ', h('input', { readonly: true, value: appUrl(p.code), style: 'direction:ltr;max-width:520px', onclick: (e) => { e.target.select(); navigator.clipboard?.writeText(e.target.value); toast('تم نسخ الرابط'); } })),
+      h('div', { class: 'row' }, S.modules.map((m) => badge(m.label_ar, p.modules.includes(m.code) ? 'ok' : ''))), h('p', { class: 'muted' }, 'فترة تجريبية: ' + p.trial_days + ' يوم'))));
+}
+
+/* ----------------------------------------------------------------- plans */
+async function plansPage() {
+  const plans = await q(sb.from('clinicos_platform_plans').select('*').order('price'));
+  const pname = (id) => S.products.find((p) => p.id === id)?.name_ar || 'كل البرامج';
+  const edit = (p = {}) => formModal(p.id ? 'تعديل باقة' : 'باقة جديدة', [
+    { k: 'product', t: 'البرنامج', type: 'select', value: p.product_id || '', options: [['', 'كل البرامج'], ...S.products.map((x) => [x.id, x.name_ar])] },
+    { k: 'name', t: 'اسم الباقة', req: true, value: p.name }, { k: 'price', t: 'السعر (ج.م)', type: 'number', req: true, value: p.price ?? '' },
+    { k: 'days', t: 'المدة (يوم)', type: 'number', req: true, value: p.duration_days ?? 30 }, { k: 'branches', t: 'عدد الفروع المشمولة', type: 'number', value: p.included_branches ?? 1 },
+    { k: 'desc', t: 'وصف', full: true, value: p.description }, { k: 'active', t: 'متاحة', type: 'checkbox', value: p.active ?? true }],
+    async (v) => { await rpc('clinicos_platform_save_plan', { p_id: p.id || null, p_product: v.product || null, p_name: v.name, p_price: +v.price, p_days: +v.days, p_branches: +v.branches || 1, p_active: v.active, p_description: v.desc || null }); toast('تم الحفظ'); refresh(); });
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'الباقات'), h('span', { class: 'spacer' }), can('super_admin', 'finance_admin') ? h('button', { class: 'btn primary', onclick: () => edit() }, '＋ باقة') : null),
+    table([{ t: 'الباقة', k: 'name' }, { t: 'البرنامج', f: (r) => pname(r.product_id) }, { t: 'السعر', f: (r) => r.price ? money(r.price) : 'مجانًا' }, { t: 'المدة', f: (r) => r.duration_days + ' يوم' },
+      { t: 'الفروع', k: 'included_branches' }, { t: 'الحالة', f: (r) => statusBadge(r.active ? 'active' : 'suspended') },
+      { t: '', f: (r) => can('super_admin', 'finance_admin') ? h('button', { class: 'btn sm', onclick: () => edit(r) }, 'تعديل') : '' }], plans, 'لا توجد باقات'),
+    h('p', { class: 'muted' }, 'الباقة المجانية (السعر 0) هي الفترة التجريبية. الباقات تظهر لملاك العيادات في صفحة "الاشتراك".'));
+}
+
+/* --------------------------------------------------------------- modules */
+async function modulesPage() {
+  const clinics = await rpc('clinicos_platform_clinics');
+  const toggle = (p, m) => run(async () => {
+    await rpc('clinicos_platform_set_module', { p_scope: 'product', p_product: p.id, p_clinics: null, p_module: m.code, p_enabled: !p.modules.includes(m.code) }); refresh();
+  }, 'تم — طُبق على كل عيادات البرنامج');
+  return h('div', {},
+    h('div', { class: 'card' }, h('h2', {}, 'الصفحات المتاحة لكل برنامج'),
+      h('p', { class: 'muted' }, 'التغيير هنا يطبق على كل عيادات البرنامج فورًا. لتطبيق تغيير على عيادة واحدة افتحها من صفحة العيادات ← الصفحات، أو استخدم الزر بالأسفل لاختيار عيادات محددة أو كل العيادات.'),
+      h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'الصفحة'), S.products.map((p) => h('th', {}, p.name_ar)))),
+        h('tbody', {}, S.modules.map((m) => h('tr', {}, h('td', {}, h('b', {}, m.label_ar), m.core ? h('span', { class: 'muted' }, ' (أساسية)') : ''),
+          S.products.map((p) => h('td', {}, m.core ? '✔' : h('button', { class: 'btn sm ' + (p.modules.includes(m.code) ? 'primary' : ''), onclick: () => toggle(p, m) }, p.modules.includes(m.code) ? '✔ مفعلة' : 'مقفولة'))))))))),
+    h('div', { class: 'card' }, h('button', { class: 'btn primary', onclick: () => bulkModule(clinics, []) }, '🎛️ تفعيل/إيقاف صفحة لكل العيادات أو عيادات محددة')));
+}
+
+/* -------------------------------------------------------------- announce */
+async function announcePage() {
+  const [rows, clinics] = await Promise.all([q(sb.from('clinicos_announcements').select('*').order('created_at', { ascending: false }).limit(100)), rpc('clinicos_platform_clinics')]);
+  const target = (r) => r.scope === 'all' ? 'كل العيادات' : r.scope === 'product' ? 'برنامج: ' + (S.products.find((p) => p.id === r.product_id)?.name_ar || '') : 'عيادة: ' + (clinics.find((c) => c.clinic_id === r.clinic_id)?.name || '');
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'الإعلانات داخل البرنامج'), h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: () => newAnnouncement(clinics, []) }, '＋ إعلان')),
+    table([{ t: 'التاريخ', f: (r) => dt(r.created_at) }, { t: 'العنوان', k: 'title' }, { t: 'الموجه إلى', f: target }, { t: 'الأهمية', f: (r) => badge(...(LEVEL[r.level] || [r.level, ''])) },
+      { t: 'ينتهي', f: (r) => d(r.ends_at) }, { t: 'الحالة', f: (r) => statusBadge(r.active ? 'active' : 'suspended') },
+      { t: '', f: (r) => h('button', { class: 'btn sm', onclick: () => run(async () => { await q(sb.from('clinicos_announcements').update({ active: !r.active }).eq('id', r.id)); refresh(); }) }, r.active ? 'إيقاف' : 'تفعيل') }], rows, 'لا توجد إعلانات'));
+}
+
+/* ---------------------------------------------------------------- admins */
+async function adminsPage() {
+  const rows = await rpc('clinicos_platform_admins');
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مسؤولو المنصة'), h('span', { class: 'spacer' }),
+    isSuper() ? h('button', { class: 'btn primary', onclick: () => formModal('إضافة مسؤول', [{ k: 'email', t: 'البريد (يجب أن يكون مسجلاً في البرنامج)', type: 'email', req: true, full: true },
+      { k: 'role', t: 'الدور', type: 'select', options: Object.entries(ROLES) }], async (v) => {
+      const uid = await rpc('clinicos_platform_find_user', { p_email: v.email });
+      if (!uid) throw new Error('لا يوجد حساب بهذا البريد — اطلب منه إنشاء حساب أولاً');
+      await rpc('clinicos_manage_platform_admin', { p_user: uid, p_role: v.role, p_active: true }); toast('تمت الإضافة'); refresh();
+    }) }, '＋ مسؤول') : null),
+    table([{ t: 'البريد', k: 'email' }, { t: 'الدور', f: (r) => ROLES[r.role] || r.role }, { t: 'الحالة', f: (r) => statusBadge(r.active ? 'active' : 'suspended') },
+      { t: '', f: (r) => isSuper() && r.user_id !== S.user.id ? h('button', { class: 'btn sm', onclick: () => run(async () => { await rpc('clinicos_manage_platform_admin', { p_user: r.user_id, p_role: r.role, p_active: !r.active }); refresh(); }) }, r.active ? 'إيقاف' : 'تفعيل') : '' }], rows),
+    h('p', { class: 'muted' }, 'بعض العمليات الحساسة (اعتماد فرع جديد، مراجعة دفعة بإيصال) تتطلب مسؤولين مختلفين للأمان.'));
+}
+
+/* ---------------------------------------------------------------- events */
+async function eventsPage() {
+  const rows = await q(sb.from('clinicos_platform_events').select('*').order('created_at', { ascending: false }).limit(300));
+  const A = { 'module.set': 'تفعيل/إيقاف صفحة', 'subscription.extend': 'تمديد اشتراكات', 'announcement.created': 'إعلان', 'product.created': 'برنامج جديد', 'product.updated': 'تعديل برنامج', 'plan.saved': 'باقة', 'clinic.product_changed': 'نقل عيادة لبرنامج' };
+  const SC = { all: 'كل العيادات', product: 'برنامج', clinic: 'عيادة', clinics: 'عيادات محددة' };
+  return h('div', { class: 'card' }, table([{ t: 'الوقت', f: (r) => dt(r.created_at) }, { t: 'العملية', f: (r) => A[r.action] || r.action }, { t: 'النطاق', f: (r) => SC[r.scope] || r.scope || '—' },
+    { t: 'التفاصيل', f: (r) => h('code', { style: 'font-size:12px' }, JSON.stringify(r.details || {}).slice(0, 160)) }], rows, 'لا توجد عمليات بعد'));
+}
+
+window.addEventListener('hashchange', render);
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { S.role = null; render(); } });
+render().catch((e) => toast(errText(e), true));
