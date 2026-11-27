@@ -94,6 +94,8 @@ function layout(route, content) {
       h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: () => sidebar.classList.toggle('open') }, '☰'), h('h1', { id: 'page-title' }, route?.t || '')),
       h('div', { class: 'ctx' }, clinicSel, branchSel, h('span', { class: 'badge info' }, ROLE_AR[state.clinic.role] || state.clinic.role))),
     !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
+    (() => { const left = Math.ceil((new Date(state.clinic.subscription?.expires_at) - Date.now()) / 864e5);
+      return writable() && left <= 7 && ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'alert' }, `⏰ اشتراكك ينتهي خلال ${left} يوم (${d(state.clinic.subscription.expires_at)}) — `, h('a', { href: '#/subscription' }, 'جدّد الآن')) : null; })(),
     announceBox, content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   return h('div', { class: 'layout' }, sidebar, main);

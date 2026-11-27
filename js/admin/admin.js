@@ -11,6 +11,7 @@ const appUrl = (code) => location.origin + location.pathname.replace(/admin\.htm
 const PAGES = [
   { k: 'home', t: 'لوحة التحكم', i: '📊', f: homePage },
   { k: 'clinics', t: 'العيادات', i: '🏥', f: clinicsPage },
+  { k: 'codes', t: 'أكواد التسجيل', i: '🎟️', f: codesPage, roles: ['super_admin', 'license_manager'] },
   { k: 'products', t: 'البرامج', i: '🧩', f: productsPage },
   { k: 'plans', t: 'الباقات والأسعار', i: '💳', f: plansPage },
   { k: 'modules', t: 'الوحدات والصفحات', i: '🎛️', f: modulesPage, roles: ['super_admin'] },
@@ -305,6 +306,42 @@ async function eventsPage() {
   const SC = { all: 'كل العيادات', product: 'برنامج', clinic: 'عيادة', clinics: 'عيادات محددة' };
   return h('div', { class: 'card' }, table([{ t: 'الوقت', f: (r) => dt(r.created_at) }, { t: 'العملية', f: (r) => A[r.action] || r.action }, { t: 'النطاق', f: (r) => SC[r.scope] || r.scope || '—' },
     { t: 'التفاصيل', f: (r) => h('code', { style: 'font-size:12px' }, JSON.stringify(r.details || {}).slice(0, 160)) }], rows, 'لا توجد عمليات بعد'));
+}
+
+/* ------------------------------------------------- registration codes */
+// A doctor can only open a new clinic with a one-time code issued here. The code fixes program, duration (trial/paid) and branches.
+async function codesPage() {
+  const rows = await q(sb.from('clinicos_registration_codes').select('*, clinicos_products(name_ar), clinics(name)').order('created_at', { ascending: false }).limit(300));
+  const now = Date.now();
+  const state = (r) => r.used_at ? ['استُخدم', 'ok'] : r.revoked_at ? ['ملغي', 'bad'] : new Date(r.redeem_before) < now ? ['منتهي الصلاحية', 'bad'] : ['متاح', 'info'];
+  const issue = () => formModal('إصدار أكواد تسجيل', [
+    { k: 'product', t: 'البرنامج', type: 'select', req: true, options: S.products.filter((p) => p.active).map((p) => [p.id, p.name_ar]) },
+    { k: 'status', t: 'نوع الاشتراك', type: 'select', options: [['trial', 'فترة تجريبية'], ['active', 'اشتراك مدفوع']] },
+    { k: 'days', t: 'مدة الاشتراك (يوم) — تنتهي تلقائيًا بعدها', type: 'number', req: true, value: 14, min: 1 },
+    { k: 'branches', t: 'عدد الفروع', type: 'number', value: 1, min: 1 },
+    { k: 'valid', t: 'الكود صالح للاستخدام لمدة (يوم)', type: 'number', value: 14, min: 1 },
+    { k: 'count', t: 'عدد الأكواد', type: 'number', value: 1, min: 1 },
+    { k: 'email', t: 'مخصص لبريد طبيب معين (اختياري — لا يعمل مع غيره)', type: 'email', full: true },
+    { k: 'note', t: 'ملاحظة (اسم الطبيب، رقم الإيصال…)', full: true }], async (v) => {
+    const res = await rpc('clinicos_platform_issue_registration_codes', { p_product: v.product, p_status: v.status, p_days: +v.days, p_branches: +v.branches || 1, p_count: +v.count || 1, p_valid_days: +v.valid || 14, p_issued_to: v.email || null, p_note: v.note || null });
+    const pname = S.products.find((p) => p.id === v.product)?.name_ar;
+    const msg = (c) => `مرحبًا دكتور 👋\nتمت دعوتك لاستخدام ${pname}.\n1) افتح الرابط واعمل حسابك: ${appUrl()}?code=${c.code}\n2) كود التسجيل: ${c.code}\n${v.status === 'trial' ? 'فترة تجريبية' : 'اشتراك'} لمدة ${v.days} يوم. الكود صالح حتى ${d(c.redeem_before)} ويُستخدم مرة واحدة.`;
+    modal('الأكواد (تظهر مرة واحدة فقط — انسخها الآن)', h('div', {}, res.map((c) => h('div', { class: 'row', style: 'border-bottom:1px solid #eee;padding:8px 0' },
+      h('b', { style: 'font-size:18px;direction:ltr;letter-spacing:2px' }, c.code), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(appUrl() + '?code=' + c.code).then(() => toast('تم نسخ الرابط')) }, '📋 الرابط'),
+      h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(msg(c)).then(() => toast('تم نسخ الرسالة')) }, '📋 الرسالة'),
+      h('button', { class: 'btn sm primary', onclick: () => window.open('https://wa.me/?text=' + encodeURIComponent(msg(c))) }, '💬 واتساب')))), []);
+    refresh();
+  }, 'إصدار');
+  return h('div', {},
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('h2', { style: 'margin:0' }, 'أكواد تسجيل العيادات'),
+      h('p', { class: 'muted', style: 'margin:4px 0 0' }, 'لا يمكن لأي طبيب فتح عيادة بدون كود منك. كل كود يُستخدم مرة واحدة، ويحدد البرنامج والمدة، وعند انتهاء المدة تتحول العيادة للقراءة فقط تلقائيًا.')),
+      h('span', { class: 'spacer' }), h('button', { class: 'btn primary', onclick: issue }, '＋ إصدار أكواد'))),
+    h('div', { class: 'card' }, table([{ t: 'الكود', f: (r) => h('span', { style: 'direction:ltr' }, '••••-••••-' + r.code_hint) }, { t: 'البرنامج', f: (r) => r.clinicos_products?.name_ar },
+      { t: 'النوع', f: (r) => r.subscription_status === 'trial' ? 'تجريبي' : 'مدفوع' }, { t: 'المدة', f: (r) => r.days + ' يوم' }, { t: 'الفروع', k: 'included_branches' },
+      { t: 'مخصص لـ', f: (r) => r.issued_to || '—' }, { t: 'صالح حتى', f: (r) => d(r.redeem_before) }, { t: 'الحالة', f: (r) => badge(...state(r)) },
+      { t: 'العيادة', f: (r) => r.clinics?.name || '—' }, { t: 'ملاحظة', f: (r) => r.note || '' },
+      { t: '', f: (r) => !r.used_at && !r.revoked_at ? h('button', { class: 'btn sm danger', onclick: () => run(async () => { await rpc('clinicos_platform_revoke_registration_code', { p_id: r.id }); refresh(); }, 'تم إلغاء الكود') }, 'إلغاء') : '' }], rows, 'لم تصدر أكواد بعد')));
 }
 
 window.addEventListener('hashchange', render);

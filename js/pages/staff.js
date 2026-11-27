@@ -11,6 +11,28 @@ export async function staffPage() {
       q(sb.from('clinicos_invitations').select('*').eq('clinic_id', c).is('accepted_at', null).is('cancelled_at', null).order('created_at', { ascending: false })).catch(() => []),
       q(sb.from('clinicos_permissions').select('*').order('category')), q(sb.from('clinicos_role_permissions').select('*')),
       q(sb.from('clinicos_member_permissions').select('*').eq('clinic_id', c))]);
+    const [joinCode, joinReqs] = await Promise.all([rpc('clinicos_get_join_code', { p_clinic: c }).catch(() => null),
+      q(sb.from('clinicos_join_requests').select('*').eq('clinic_id', c).eq('status', 'pending').order('created_at')).catch(() => [])]);
+    const joinLink = location.origin + location.pathname + '?join=' + encodeURIComponent(joinCode || '');
+    const approveJoin = (r) => {
+      const brBox = h('div', { class: 'full' }, h('div', { class: 'muted' }, 'الفروع المسموحة:'), branches.map((b, i) => h('label', { class: 'row', style: 'gap:6px;padding:3px 0' }, h('input', { type: 'checkbox', value: b.id, checked: i === 0, style: 'width:auto' }), b.name)));
+      formModal('قبول ' + r.full_name, [{ k: 'role', t: 'الدور', type: 'select', options: ASSIGNABLE.map((x) => [x, ROLE_AR[x]]), value: /طبيب|دكتور|doctor/i.test(r.job_title || '') ? 'doctor' : 'receptionist' }], async (v) => {
+        const br = [...brBox.querySelectorAll('input:checked')].map((i) => i.value);
+        if (!br.length && !['deputy_owner'].includes(v.role)) throw new Error('اختر فرعًا واحدًا على الأقل');
+        await rpc('clinicos_decide_join', { p_request: r.id, p_approve: true, p_role: v.role, p_branches: br, p_note: null }); toast('تمت إضافة ' + r.full_name); draw();
+      }, 'قبول');
+      document.querySelector('.modal form').append(brBox);
+    };
+    const joinCard = h('div', { class: 'card' }, h('h2', {}, '👥 كود الانضمام لعيادتك'),
+      h('p', { class: 'muted' }, 'أرسل الكود أو الرابط لأي طبيب أو موظف عندك. يعمل حسابًا ويكتب الكود، فيصلك طلبه هنا لتوافق وتحدد دوره وفروعه. لا أحد يدخل عيادتك بدون موافقتك.'),
+      h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:700;letter-spacing:3px;direction:ltr;background:#e6f6f4;padding:4px 16px;border-radius:10px' }, joinCode || '—'),
+        h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(joinLink).then(() => toast('تم نسخ رابط الانضمام')) }, '📋 نسخ الرابط'),
+        h('button', { class: 'btn', onclick: () => window.open('https://wa.me/?text=' + encodeURIComponent('للانضمام إلى ' + state.clinic.clinic_name + ' على ClinicOS:\n1) افتح الرابط واعمل حساب: ' + joinLink + '\n2) كود العيادة: ' + joinCode)) }, '💬 واتساب'),
+        h('button', { class: 'btn danger', onclick: () => run(async () => { await rpc('clinicos_rotate_join_code', { p_clinic: c }); draw(); }, 'تم تغيير الكود — الكود القديم لم يعد يعمل') }, '🔄 تغيير الكود')),
+      joinReqs.length ? h('div', { style: 'margin-top:14px' }, h('h3', {}, '⏳ طلبات انضمام جديدة (' + joinReqs.length + ')'),
+        table([{ t: 'الاسم', k: 'full_name' }, { t: 'الوظيفة', f: (r) => r.job_title || '—' }, { t: 'الموبايل', f: (r) => r.phone || '—' }, { t: 'التاريخ', f: (r) => d(r.created_at) },
+          { t: '', f: (r) => h('div', { class: 'row' }, h('button', { class: 'btn sm primary', onclick: () => approveJoin(r) }, 'قبول'),
+            h('button', { class: 'btn sm danger', onclick: () => formModal('رفض الطلب', [{ k: 'n', t: 'السبب (اختياري)', full: true }], async (v) => { await rpc('clinicos_decide_join', { p_request: r.id, p_approve: false, p_role: null, p_branches: null, p_note: v.n || null }); draw(); }, 'رفض') }, 'رفض')) }], joinReqs)) : null);
     const branches = state.clinic.branches;
     const roleHas = (role, p) => role === 'owner' || matrix.some((m) => m.role === role && m.permission === p);
 
@@ -38,6 +60,7 @@ export async function staffPage() {
     };
 
     wrap.replaceChildren(
+      joinCard,
       pending.length ? h('div', { class: 'card' }, h('h2', {}, '⏳ في انتظار الاعتماد'), table([{ t: 'البريد', k: 'email' }, { t: 'الدور', f: (r) => ROLE_AR[r.role] },
         { t: '', f: (r) => h('button', { class: 'btn sm primary', onclick: () => run(async () => { await rpc('clinicos_approve_staff', { p_clinic: c, p_user: r.user_id }); draw(); }, 'تم الاعتماد — حدد الفروع المسموحة له') }, 'اعتماد') }], pending)) : null,
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'المستخدمين'), h('span', { class: 'spacer' }),
