@@ -29,7 +29,7 @@
 
 ### GitHub Pages
 Settings ← Pages ← Source: `Deploy from a branch` ← Branch: `main` / `(root)` ← Save.
-الرابط: `https://dentistegypt88-maker.github.io/ClinicOS/`
+الرابط: `https://dentisthashem88-tech.github.io/ClinicOS/`
 
 ### Cloudflare Pages
 Create project ← Connect to Git ← اختر المستودع ← Build command: فارغ ← Output directory: `/`.
