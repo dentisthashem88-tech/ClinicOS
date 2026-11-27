@@ -17,6 +17,8 @@ export async function dashboardPage() {
   if (can('inventory.read')) tasks.push(q(sb.from('clinicos_stock_levels').select('*').eq('branch_id', b).eq('is_low', true)).then((r) => { low = r; }).catch(() => {}));
   let patientsCount = null;
   if (can('patients.read')) tasks.push(sb.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', c).gte('created_at', new Date(start.getFullYear(), start.getMonth(), 1).toISOString()).then((r) => { patientsCount = r.count; }));
+  let online = 0;
+  if (can('appointments.read')) tasks.push(sb.from('clinicos_booking_requests').select('id', { count: 'exact', head: true }).eq('branch_id', b).eq('status', 'new').then((r) => { online = r.count || 0; }));
   let joins = 0;
   if (can('staff.manage')) tasks.push(sb.from('clinicos_join_requests').select('id', { count: 'exact', head: true }).eq('clinic_id', c).eq('status', 'pending').then((r) => { joins = r.count || 0; }));
   await Promise.all(tasks);
@@ -32,7 +34,7 @@ export async function dashboardPage() {
       h('button', { class: 'btn primary', onclick: () => run(() => rpc('clinicos_check_in', { p_clinic: c, p_branch: b }), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
       h('button', { class: 'btn', onclick: () => run(() => rpc('clinicos_check_out', { p_clinic: c }), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
 
-  return h('div', {}, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
+  return h('div', {}, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
     can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),
       table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
         { t: 'التليفون', f: (r) => r.patients?.phone || '—' }, { t: 'السبب', k: 'reason' }, { t: 'الحالة', f: (r) => statusBadge(r.status) }], appts, 'لا توجد مواعيد اليوم')) : null,

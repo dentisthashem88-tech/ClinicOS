@@ -101,6 +101,25 @@ export async function appointmentsPage({ params }) {
       h('p', {}, h('a', { href: '#/patient/' + a.patient_id }, 'فتح ملف المريض ←'))), actions);
   };
 
+  const reqBox = h('div', {});
+  const loadReqs = async () => {
+    const reqs = await q(sb.from('clinicos_booking_requests').select('*, clinicos_services(name)').eq('branch_id', state.branch.id).eq('status', 'new').order('requested_start')).catch(() => []);
+    if (!reqs.length) return reqBox.replaceChildren();
+    reqBox.replaceChildren(h('div', { class: 'card', style: 'border-inline-start:5px solid #14b8a6' }, h('h2', {}, `🌐 طلبات حجز أونلاين جديدة (${reqs.length})`),
+      table([{ t: 'رقم', k: 'ref_no' }, { t: 'الاسم', k: 'full_name' }, { t: 'الموبايل', f: (r) => h('a', { href: 'tel:' + r.phone }, r.phone) }, { t: 'الموعد المطلوب', f: (r) => dt(r.requested_start) },
+        { t: 'الخدمة', f: (r) => r.clinicos_services?.name || '—' }, { t: 'ملاحظات', f: (r) => r.notes || '' },
+        { t: '', f: (r) => can('appointments.write') ? h('div', { class: 'row' },
+          h('button', { class: 'btn sm primary', onclick: () => formModal('تأكيد حجز ' + r.full_name, [
+            { k: 's', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(new Date(r.requested_start)) },
+            { k: 'doctor', t: 'الطبيب', type: 'select', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
+            await rpc('clinicos_confirm_booking', { p_request: r.id, p_starts_at: new Date(v.s).toISOString(), p_doctor: v.doctor || null });
+            toast('تم تأكيد الحجز وإضافة المريض للمواعيد'); loadReqs(); load();
+          }, 'تأكيد') }, '✔ تأكيد'),
+          h('button', { class: 'btn sm danger', onclick: () => formModal('رفض الطلب', [{ k: 'r', t: 'السبب (اختياري)', full: true }], async (v) => { await rpc('clinicos_reject_booking', { p_request: r.id, p_reason: v.r || null }); loadReqs(); }, 'رفض') }, 'رفض'),
+          h('a', { class: 'btn sm', target: '_blank', href: 'https://wa.me/' + r.phone.replace(/^0/, '20').replace(/^\+/, '') }, '💬')) : '' }], reqs)));
+  };
+  wrap.append(reqBox);
+  loadReqs();
   wrap.append(h('div', { class: 'card' }, h('div', { class: 'row' },
     h('button', { class: 'btn', onclick: () => shift(-1) }, '→'), dateInp, h('button', { class: 'btn', onclick: () => shift(1) }, '←'),
     h('button', { class: 'btn', onclick: () => { day = new Date(); day.setHours(0, 0, 0, 0); dateInp.value = day.toLocaleDateString('en-CA'); load(); } }, 'اليوم'),

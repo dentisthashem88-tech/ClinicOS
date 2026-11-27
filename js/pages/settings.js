@@ -16,7 +16,40 @@ export async function settingsPage() {
       { k: 'whatsapp_template_name', t: 'اسم قالب التذكير المعتمد من Meta', value: s.whatsapp_template_name },
       { k: 'token', t: 'Access Token (يُحفظ مشفرًا ولا يظهر مرة أخرى)', type: 'password', full: true }]);
     const priceOf = (sid, bid) => prices.find((p) => p.service_id === sid && p.branch_id === bid);
+    const bookUrl = location.origin + location.pathname.replace(/index\.html$/, '') + 'book.html?c=' + (s.booking_slug || '');
+    const DAYS = [[6, 'السبت'], [0, 'الأحد'], [1, 'الإثنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
+    const bf = form([{ k: 'online_booking_enabled', t: 'تفعيل الحجز الأونلاين للمرضى', type: 'checkbox', value: s.online_booking_enabled },
+      { k: 'booking_slug', t: 'اسم رابط الحجز (إنجليزي صغير وأرقام وشرطة)', value: s.booking_slug, ph: 'dr-ahmed-dental' },
+      { k: 'work_start', t: 'بداية مواعيد العمل', type: 'time', value: (s.work_start || '10:00').slice(0, 5) }, { k: 'work_end', t: 'نهاية مواعيد العمل', type: 'time', value: (s.work_end || '22:00').slice(0, 5) },
+      { k: 'booking_note', t: 'ملاحظة تظهر للمريض في صفحة الحجز', full: true, value: s.booking_note }]);
+    const daysBox = h('div', { class: 'row full' }, 'أيام العمل:', DAYS.map(([v, l]) => h('label', { class: 'row', style: 'gap:4px' }, h('input', { type: 'checkbox', value: v, checked: (s.work_days || []).includes(v), style: 'width:auto' }), l)));
+    bf.append(daysBox);
+    const logoInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', style: 'display:none', onchange: (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const img = new Image(); img.onload = () => {
+        const scale = Math.min(1, 320 / Math.max(img.width, img.height)); const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        const data = cv.toDataURL('image/png');
+        run(async () => { await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: { logo_data: data } }); draw(); }, 'تم حفظ الشعار');
+      }; img.src = URL.createObjectURL(f);
+    } });
     wrap.replaceChildren(
+      h('div', { class: 'card' }, h('h2', {}, '🖼️ شعار العيادة'), h('div', { class: 'row' },
+        s.logo_data ? h('img', { src: s.logo_data, style: 'max-height:80px;max-width:180px;border:1px solid #e3e8ee;border-radius:8px;padding:4px' }) : h('span', { class: 'muted' }, 'لا يوجد شعار'),
+        logoInput, h('button', { class: 'btn', onclick: () => logoInput.click() }, s.logo_data ? 'تغيير الشعار' : 'رفع الشعار'),
+        s.logo_data ? h('button', { class: 'btn danger', onclick: () => run(async () => { await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: { logo_data: '' } }); draw(); }, 'تم الحذف') }, 'حذف') : null),
+        h('p', { class: 'muted' }, 'يظهر على الفواتير والروشتات وصفحة الحجز الأونلاين.')),
+      h('div', { class: 'card' }, h('h2', {}, '🌐 الحجز الأونلاين للمرضى'),
+        h('p', { class: 'muted' }, 'صفحة عامة يحجز منها المريض موعدًا بنفسه من الموبايل. الطلب يصلك في صفحة المواعيد لتؤكده، وبعد التأكيد يُضاف المريض والموعد ويصله تذكير.'),
+        bf, h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'btn primary', onclick: () => run(async () => {
+            const v = formData(bf); v.work_days = [...daysBox.querySelectorAll('input:checked')].map((i) => +i.value);
+            await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: v }); draw();
+          }, 'تم الحفظ') }, 'حفظ'),
+          s.online_booking_enabled && s.booking_slug ? h('input', { readonly: true, value: bookUrl, style: 'direction:ltr;max-width:420px', onclick: (e) => { e.target.select(); navigator.clipboard?.writeText(bookUrl); toast('تم نسخ رابط الحجز'); } }) : null,
+          s.online_booking_enabled && s.booking_slug ? h('a', { class: 'btn', href: bookUrl, target: '_blank' }, 'فتح الصفحة') : null,
+          s.online_booking_enabled && s.booking_slug ? h('a', { class: 'btn', target: '_blank', href: 'https://wa.me/?text=' + encodeURIComponent('احجز موعدك في ' + (s.display_name || state.clinic.clinic_name) + ' أونلاين: ' + bookUrl) }, '💬 مشاركة') : null),
+        h('p', { class: 'muted' }, 'ضع الرابط في صفحة فيسبوك وانستجرام وبروفايل واتساب للعيادة.')),
       h('div', { class: 'card' }, h('h2', {}, 'بيانات العيادة'), h('p', {}, 'كود العيادة: ', badge(state.clinic.clinic_code || '—', 'info'), ' · الاشتراك: ', statusBadge(sub?.status || '—'), ' حتى ', sub?.expires_at ? new Date(sub.expires_at).toLocaleDateString('ar-EG') : '—'),
         f, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => run(async () => {
           const v = formData(f);

@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc } from '../core.js';
 import { setTitle, go } from '../app.js';
 import { bookAppointment } from './appointments.js';
 
@@ -35,6 +35,11 @@ export async function patientsPage() {
   };
   let tmr; search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(load, 300); });
   wrap.append(h('div', { class: 'card' }, h('div', { class: 'row' }, search, h('span', { class: 'spacer' }),
+    exportBtn('تصدير المرضى', async () => {
+      const rows = await q(sb.from('patients').select('file_number,full_name,phone,phone_alt,gender,date_of_birth,national_id,address,occupation,referral_source,created_at').eq('clinic_id', state.clinic.clinic_id).order('file_number').limit(10000));
+      exportCSV('المرضى', [{ t: 'رقم الملف', k: 'file_number' }, { t: 'الاسم', k: 'full_name' }, { t: 'الموبايل', k: 'phone' }, { t: 'رقم آخر', k: 'phone_alt' }, { t: 'النوع', f: (r) => r.gender === 'male' ? 'ذكر' : r.gender === 'female' ? 'أنثى' : '' },
+        { t: 'تاريخ الميلاد', k: 'date_of_birth' }, { t: 'الرقم القومي', k: 'national_id' }, { t: 'العنوان', k: 'address' }, { t: 'الوظيفة', k: 'occupation' }, { t: 'عرفنا عن طريق', k: 'referral_source' }, { t: 'تاريخ التسجيل', f: (r) => r.created_at.slice(0, 10) }], rows);
+    }),
     can('patients.write') ? h('button', { class: 'btn primary', onclick: () => newPatient() }, '＋ مريض جديد') : null), h('div', { style: 'margin-top:12px' }, list)));
   await load();
   return wrap;
@@ -261,10 +266,8 @@ async function visitsTab(p, redraw) {
   return wrap;
 }
 function printRx(p, n) {
-  const w = window.open('', '_blank');
-  w.document.write(`<html dir="rtl"><head><title>روشتة</title><style>body{font-family:Cairo,Arial;padding:40px}h1{color:#0f766e}pre{font-family:inherit;font-size:18px;white-space:pre-wrap}</style></head><body>
-  <h1>${state.clinic.clinic_name}</h1><p>المريض: <b>${p.full_name}</b> — ملف ${p.file_number}</p><p>التاريخ: ${d(n.created_at)}</p><hr><h2>℞</h2><pre>${n.prescription.replace(/</g, '&lt;')}</pre></body></html>`);
-  w.document.close(); w.print();
+  printDoc('روشتة ' + p.full_name, `<p>المريض: <b>${esc(p.full_name)}</b> — ملف ${p.file_number}${p.date_of_birth ? ' — السن ' + age(p.date_of_birth) : ''}</p><p>التاريخ: ${d(n.created_at)}</p>
+  ${n.note ? `<p><b>التشخيص:</b> ${esc(n.note)}</p>` : ''}<h2 style="font-size:34px;margin:10px 0">℞</h2><pre>${esc(n.prescription)}</pre>${n.follow_up ? `<p><b>المتابعة:</b> ${esc(n.follow_up)}</p>` : ''}<p style="margin-top:50px;text-align:left">توقيع الطبيب ____________</p>`);
 }
 
 async function apptsTab(p, redraw) {
