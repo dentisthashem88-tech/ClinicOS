@@ -1,21 +1,19 @@
-import { sb, h, rpc, toast, errText, form, formData } from '../core.js';
+import { sb, h, rpc, toast, errText, form, formData, d } from '../core.js';
 
-// which program (dental / general / derma / …) the visitor came for: ?program=code, remembered across email confirmation
-const urlProgram = new URLSearchParams(location.search).get('program');
-if (urlProgram) localStorage.setItem('program', urlProgram);
-export const programCode = () => localStorage.getItem('program') || 'dental';
-let programsCache;
-async function programs() { if (!programsCache) programsCache = await rpc('clinicos_public_products').catch(() => []); return programsCache; }
+// Links carry the code: ?code=XXXX-XXXX-XXXX (registration from the platform) or ?join=XXXX-XXXX (clinic join code).
+// They are remembered across sign-up / email confirmation.
+const qs = new URLSearchParams(location.search);
+for (const k of ['code', 'join', 'program']) if (qs.get(k)) localStorage.setItem('pending_' + k, qs.get(k));
+const pending = (k) => localStorage.getItem('pending_' + k) || '';
+const clearPending = () => ['code', 'join', 'program'].forEach((k) => localStorage.removeItem('pending_' + k));
 
 export function loginPage() {
-  let mode = 'login';
+  let mode = pending('code') || pending('join') ? 'signup' : 'login';
   const box = h('div', { class: 'box' });
-  const title = h('h1', {}, 'ClinicOS'), sub = h('p', { class: 'muted' }, 'منصة إدارة العيادات والمراكز الطبية');
-  programs().then((ps) => { const p = ps.find((x) => x.code === programCode()); if (p) { title.textContent = p.name_ar; title.style.color = p.accent_color; sub.textContent = p.tagline || sub.textContent; } });
   const draw = () => {
     const f = form([
       { k: 'email', t: 'البريد الإلكتروني', type: 'email', req: true, full: true },
-      ...(mode !== 'reset' ? [{ k: 'password', t: 'كلمة المرور', type: 'password', req: true, full: true }] : []),
+      ...(mode !== 'reset' ? [{ k: 'password', t: 'كلمة المرور' + (mode === 'signup' ? ' (8 أحرف على الأقل)' : ''), type: 'password', req: true, full: true }] : []),
     ]);
     const submit = h('button', { class: 'btn primary', style: 'width:100%;justify-content:center;margin-top:14px', onclick: async () => {
       if (!f.reportValidity()) return;
@@ -23,8 +21,12 @@ export function loginPage() {
       try {
         if (mode === 'login') { const { error } = await sb.auth.signInWithPassword(v); if (error) throw error; }
         else if (mode === 'signup') {
-          const { error } = await sb.auth.signUp({ ...v, options: { emailRedirectTo: location.origin + location.pathname + '?program=' + programCode() } });
-          if (error) throw error; toast('تم إنشاء الحساب — راجع بريدك لتأكيده ثم سجّل الدخول');
+          if (v.password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+          const back = location.origin + location.pathname + (pending('code') ? '?code=' + pending('code') : pending('join') ? '?join=' + pending('join') : '');
+          const { data, error } = await sb.auth.signUp({ ...v, options: { emailRedirectTo: back } });
+          if (error) throw error;
+          if (!data.session) box.replaceChildren(h('h2', {}, '📧 راجع بريدك'), h('p', {}, 'أرسلنا رابط تأكيد إلى ' + v.email + '. اضغط عليه ثم سجّل الدخول لإكمال التسجيل.'),
+            h('button', { class: 'btn', onclick: () => { mode = 'login'; draw(); } }, 'رجوع لتسجيل الدخول'));
         } else {
           const { error } = await sb.auth.resetPasswordForEmail(v.email, { redirectTo: location.origin + location.pathname });
           if (error) throw error; toast('تم إرسال رابط استعادة كلمة المرور إلى بريدك');
@@ -32,7 +34,9 @@ export function loginPage() {
       } catch (e) { toast(errText(e), true); } finally { submit.disabled = false; }
     } }, mode === 'login' ? 'دخول' : mode === 'signup' ? 'إنشاء حساب' : 'إرسال رابط الاستعادة');
     const link = (t, m) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = m; draw(); } }, t);
-    box.replaceChildren(title, sub, f, submit,
+    const hint = pending('code') ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, '🎟️ معك كود تسجيل عيادة جديدة: ', h('b', { style: 'direction:ltr;display:inline-block' }, pending('code')), ' — أنشئ حسابك أولًا (أو سجّل الدخول إن كان لديك حساب).')
+      : pending('join') ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, '👥 معك كود انضمام لعيادة: ', h('b', { style: 'direction:ltr;display:inline-block' }, pending('join')), ' — أنشئ حسابك أولًا.') : null;
+    box.replaceChildren(h('h1', {}, 'ClinicOS'), h('p', { class: 'muted' }, 'منصة إدارة العيادات والمراكز الطبية'), hint, f, submit,
       h('div', { class: 'row', style: 'justify-content:space-between;margin-top:14px;font-size:14px' },
         mode === 'login' ? link('إنشاء حساب جديد', 'signup') : link('لديّ حساب — دخول', 'login'),
         mode !== 'reset' ? link('نسيت كلمة المرور؟', 'reset') : null));
@@ -41,26 +45,67 @@ export function loginPage() {
   return h('div', { class: 'auth' }, box);
 }
 
+const REASON = { invalid: 'الكود غير صحيح', used: 'هذا الكود استُخدم من قبل', revoked: 'هذا الكود ملغي', expired: 'انتهت صلاحية هذا الكود', wrong_email: 'هذا الكود مخصص لبريد إلكتروني آخر' };
+const ST = { pending: '⏳ في انتظار موافقة العيادة', approved: '✅ تمت الموافقة', rejected: '❌ مرفوض', cancelled: 'ملغي' };
+
 // shown when the signed-in user has no clinic yet
 export function onboardingPage(loadContext, render) {
-  const nameF = form([{ k: 'name', t: 'اسم العيادة / المركز', req: true, full: true }, { k: 'program', t: 'نوع البرنامج', type: 'select', full: true, options: [[programCode(), '…']] }]);
-  programs().then((ps) => { const sel = nameF.elements.program; sel.replaceChildren(...ps.map((p) => h('option', { value: p.code, selected: p.code === programCode() }, p.name_ar + ' — ' + (p.tagline || '') + ' (تجربة ' + p.trial_days + ' يوم)'))); });
-  const inviteF = form([{ k: 'token', t: 'كود الدعوة المرسل لك', req: true, full: true }]);
-  return h('div', { class: 'auth' }, h('div', { class: 'box' },
-    h('h1', {}, 'مرحبًا بك'), h('p', { class: 'muted' }, 'حسابك غير مرتبط بأي عيادة بعد.'),
-    h('h3', {}, 'إنشاء عيادة جديدة (للمالك)'), nameF,
-    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: async () => {
+  const box = h('div', { class: 'box', style: 'max-width:460px' });
+  const signOut = h('p', { style: 'margin-top:16px' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'));
+  let tab = pending('join') ? 'join' : 'owner';
+
+  const ownerPane = () => {
+    const f = form([{ k: 'code', t: 'كود التسجيل المرسل لك من إدارة المنصة', req: true, full: true, value: pending('code'), ph: 'XXXX-XXXX-XXXX' }]);
+    const preview = h('div', {});
+    const nameF = form([{ k: 'name', t: 'اسم العيادة / المركز', req: true, full: true }]);
+    const step2 = h('div', { style: 'display:none' }, preview, nameF, h('button', { class: 'btn primary', style: 'margin-top:10px;width:100%;justify-content:center', onclick: async () => {
       if (!nameF.reportValidity()) return;
-      try { const v = formData(nameF); await rpc('clinicos_create_clinic', { p_name: v.name, p_product: v.program || programCode() }); await loadContext(); render(); toast('تم إنشاء العيادة — بدأت فترتك التجريبية'); }
-      catch (e) { toast(errText(e), true); }
-    } }, 'إنشاء العيادة'),
-    h('hr', { style: 'margin:20px 0;border:0;border-top:1px solid #e3e8ee' }),
-    h('h3', {}, 'الانضمام لعيادة بدعوة'), inviteF,
-    h('button', { class: 'btn', style: 'margin-top:10px', onclick: async () => {
-      if (!inviteF.reportValidity()) return;
-      await acceptInvitationFromUrl(formData(inviteF).token);
-    } }, 'قبول الدعوة'),
-    h('p', {}, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+      try { await rpc('clinicos_create_clinic', { p_name: formData(nameF).name, p_code: formData(f).code }); clearPending(); await loadContext(); render(); toast('تم إنشاء العيادة بنجاح'); }
+      catch (e) { toast(errText(e).includes('invalid registration code') ? 'الكود غير صالح' : errText(e), true); }
+    } }, 'إنشاء العيادة'));
+    const check = async () => {
+      if (!f.reportValidity()) return;
+      try {
+        const r = await rpc('clinicos_check_registration_code', { p_code: formData(f).code });
+        if (!r.ok) { step2.style.display = 'none'; return toast(REASON[r.reason] || 'الكود غير صالح', true); }
+        preview.replaceChildren(h('div', { class: 'alert', style: 'background:#e5f5ea;color:#15803d' }, '✔ كود صالح: ', h('b', {}, r.product), ` — ${r.status === 'trial' ? 'فترة تجريبية' : 'اشتراك'} ${r.days} يوم — ${r.branches} فرع`));
+        step2.style.display = '';
+      } catch (e) { toast(errText(e), true); }
+    };
+    const pane = h('div', {}, h('p', { class: 'muted' }, 'لفتح عيادة جديدة تحتاج كود تسجيل من إدارة المنصة. الكود يحدد نوع البرنامج ومدة الاشتراك.'), f,
+      h('button', { class: 'btn', style: 'margin-top:10px', onclick: check }, 'تحقق من الكود'), step2);
+    if (pending('code')) setTimeout(check, 50);
+    return pane;
+  };
+
+  const joinPane = () => {
+    const f = form([{ k: 'code', t: 'كود العيادة (من صاحب العيادة)', req: true, full: true, value: pending('join'), ph: 'XXXX-XXXX' },
+      { k: 'name', t: 'اسمك بالكامل', req: true, full: true }, { k: 'job', t: 'وظيفتك', ph: 'طبيب / استقبال / محاسب…' }, { k: 'phone', t: 'رقم الموبايل', type: 'tel' }]);
+    const list = h('div', {});
+    const loadMine = async () => {
+      const rows = await rpc('clinicos_my_join_requests').catch(() => []);
+      list.replaceChildren(...rows.map((r) => h('div', { class: 'alert', style: r.status === 'rejected' ? '' : 'background:#e6f6f4;color:#0f766e' },
+        h('b', {}, r.clinic_name), ' — ', ST[r.status] || r.status, ' — ', d(r.created_at), r.decision_note ? ' — ' + r.decision_note : '',
+        r.status === 'approved' ? h('button', { class: 'btn sm', style: 'margin-inline-start:8px', onclick: async () => { await loadContext(); render(); } }, 'دخول العيادة') : null)));
+    };
+    loadMine();
+    return h('div', {}, h('p', { class: 'muted' }, 'للأطباء والموظفين: اكتب كود العيادة اللي أعطاه لك صاحبها. بعد موافقته ستدخل على بيانات عيادتك فقط.'), list, f,
+      h('button', { class: 'btn primary', style: 'margin-top:10px;width:100%;justify-content:center', onclick: async () => {
+        if (!f.reportValidity()) return; const v = formData(f);
+        try { const r = await rpc('clinicos_request_join', { p_code: v.code, p_full_name: v.name, p_phone: v.phone || null, p_job_title: v.job || null }); clearPending(); toast('تم إرسال طلبك إلى ' + r.clinic_name); loadMine(); }
+        catch (e) { toast(errText(e).includes('invalid clinic code') ? 'كود العيادة غير صحيح' : errText(e).includes('already a member') ? 'أنت عضو بالفعل في هذه العيادة' : errText(e), true); }
+      } }, 'إرسال طلب الانضمام'),
+      h('button', { class: 'btn sm', style: 'margin-top:8px', onclick: async () => { await loadContext(); render(); } }, '🔄 تحديث — هل تمت الموافقة؟'));
+  };
+
+  const draw = () => {
+    box.replaceChildren(h('h1', {}, 'مرحبًا بك'), h('p', { class: 'muted' }, 'حسابك غير مرتبط بأي عيادة بعد.'),
+      h('div', { class: 'tabs' }, h('button', { class: tab === 'owner' ? 'active' : '', onclick: () => { tab = 'owner'; draw(); } }, '🏥 صاحب عيادة جديدة'),
+        h('button', { class: tab === 'join' ? 'active' : '', onclick: () => { tab = 'join'; draw(); } }, '👥 الانضمام لعيادة')),
+      tab === 'owner' ? ownerPane() : joinPane(), signOut);
+  };
+  draw();
+  return h('div', { class: 'auth' }, box);
 }
 
 export async function sha256(text) {

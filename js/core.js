@@ -3,6 +3,12 @@ import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
+/* ignore null/false children so conditional UI pieces never render the word "null" */
+for (const m of ['replaceChildren', 'append', 'prepend']) {
+  const orig = Element.prototype[m];
+  Element.prototype[m] = function (...nodes) { return orig.apply(this, nodes.filter((n) => n != null && n !== false)); };
+}
+
 /* ---------- global state ---------- */
 export const state = { user: null, contexts: [], clinic: null, branch: null };
 export const can = (perm) => !!state.clinic && (state.clinic.role === 'owner' || (state.clinic.permissions || []).includes(perm));
