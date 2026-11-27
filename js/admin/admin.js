@@ -1,5 +1,5 @@
 // ClinicOS Platform Console — separate from the clinic app
-import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR, changePasswordModal } from '../core.js';
+import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR, changePasswordModal, exportCSV, esc } from '../core.js';
 
 const S = { user: null, role: null, products: [], modules: [] };
 const ROLES = { super_admin: 'مدير عام', license_manager: 'مسؤول التراخيص', finance_admin: 'مسؤول مالي', support_agent: 'دعم فني', security_auditor: 'مراجع أمني' };
@@ -12,6 +12,7 @@ const PAGES = [
   { k: 'home', t: 'لوحة التحكم', i: '📊', f: homePage },
   { k: 'clinics', t: 'العيادات', i: '🏥', f: clinicsPage },
   { k: 'codes', t: 'أكواد التسجيل', i: '🎟️', f: codesPage, roles: ['super_admin', 'license_manager'] },
+  { k: 'payments', t: 'المدفوعات والإيرادات', i: '💰', f: paymentsPage, roles: ['super_admin', 'finance_admin', 'license_manager'] },
   { k: 'products', t: 'البرامج', i: '🧩', f: productsPage },
   { k: 'plans', t: 'الباقات والأسعار', i: '💳', f: plansPage },
   { k: 'modules', t: 'الوحدات والصفحات', i: '🎛️', f: modulesPage, roles: ['super_admin'] },
@@ -143,6 +144,7 @@ async function clinicDetail(id) {
           { k: 'note', t: 'ملاحظة', req: true, full: true }], async (v) => {
           await rpc('clinicos_set_clinic_subscription', { p_clinic: id, p_status: v.status, p_expires_at: new Date(v.until + 'T23:59:59').toISOString(), p_included_branches: +v.branches || null, p_note: v.note }); toast('تم الحفظ'); clinicDetail(id);
         }) }, 'ضبط يدوي'),
+        h('button', { class: 'btn primary', onclick: () => recordPayment([me || { clinic_id: id, name: c.name }], id) }, '💰 تسجيل دفعة'),
         h('button', { class: 'btn', onclick: () => issueCode(id) }, '🔑 كود تفعيل'),
         s.status !== 'suspended' ? h('button', { class: 'btn danger', onclick: () => formModal('إيقاف العيادة', [{ k: 'note', t: 'سبب الإيقاف', req: true, full: true }], async (v) => {
           await rpc('clinicos_set_clinic_subscription', { p_clinic: id, p_status: 'suspended', p_expires_at: s.expires_at, p_included_branches: null, p_note: v.note }); toast('تم الإيقاف — العيادة في وضع القراءة فقط'); clinicDetail(id);
@@ -357,6 +359,57 @@ async function codesPage() {
       { t: 'مخصص لـ', f: (r) => r.issued_to || '—' }, { t: 'صالح حتى', f: (r) => d(r.redeem_before) }, { t: 'الحالة', f: (r) => badge(...state(r)) },
       { t: 'العيادة', f: (r) => r.clinics?.name || '—' }, { t: 'ملاحظة', f: (r) => r.note || '' },
       { t: '', f: (r) => !r.used_at && !r.revoked_at ? h('button', { class: 'btn sm danger', onclick: () => run(async () => { await rpc('clinicos_platform_revoke_registration_code', { p_id: r.id }); refresh(); }, 'تم إلغاء الكود') }, 'إلغاء') : '' }], rows, 'لم تصدر أكواد بعد')));
+}
+
+/* --------------------------------------------- platform payments & revenue */
+const PAY = { cash: 'نقدي', instapay: 'إنستاباي', vodafone_cash: 'فودافون كاش', bank_transfer: 'تحويل بنكي', card: 'بطاقة', fawry: 'فوري', other: 'أخرى' };
+async function recordPayment(clinics, presetId) {
+  const plans = await q(sb.from('clinicos_platform_plans').select('*').eq('active', true).order('price'));
+  formModal('تسجيل دفعة اشتراك', [
+    { k: 'clinic', t: 'العيادة', type: 'select', req: true, full: true, value: presetId, options: clinics.map((c) => [c.clinic_id, c.name + (c.owner_email ? ' — ' + c.owner_email : '')]) },
+    { k: 'plan', t: 'الباقة', type: 'select', options: [['', '— بدون باقة —'], ...plans.filter((p) => +p.price > 0).map((p) => [p.id, `${p.name} — ${money(p.price)} — ${p.duration_days} يوم`])] },
+    { k: 'amount', t: 'المبلغ المدفوع (ج.م)', type: 'number', req: true, step: '0.01' }, { k: 'days', t: 'تمديد الاشتراك (يوم) — 0 بدون تمديد', type: 'number', value: 30, min: 0 },
+    { k: 'method', t: 'طريقة الدفع', type: 'select', options: Object.entries(PAY) }, { k: 'ref', t: 'رقم العملية / الإيصال' },
+    { k: 'branches', t: 'عدد الفروع (اختياري)', type: 'number', min: 1 }, { k: 'note', t: 'ملاحظة', full: true }], async (v) => {
+    const r = await rpc('clinicos_platform_record_payment', { p_clinic: v.clinic, p_plan: v.plan || null, p_amount: +v.amount, p_method: v.method, p_reference: v.ref || null, p_days: +v.days || 0, p_note: v.note || null, p_branches: v.branches ? +v.branches : null });
+    toast(`تم تسجيل الدفعة — إيصال رقم ${r.receipt_no}` + (r.expires_at ? ' — الاشتراك حتى ' + d(r.expires_at) : '')); refresh();
+  }, 'تسجيل');
+  const f = document.querySelector('.modal form');
+  f.elements.plan.addEventListener('change', () => { const p = plans.find((x) => x.id === f.elements.plan.value); if (p) { f.elements.amount.value = p.price; f.elements.days.value = p.duration_days; f.elements.branches.value = p.included_branches || ''; } });
+}
+function printReceipt(p, clinicName) {
+  const w = window.open('', '_blank');
+  w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>إيصال ${p.receipt_no}</title><style>body{font-family:Cairo,Arial;padding:40px;color:#1f2933}h1{color:#4338ca;margin:0}table{width:100%;border-collapse:collapse;margin-top:20px}td{border:1px solid #ddd;padding:10px}td:first-child{background:#f5f5ff;width:35%}</style></head><body>
+  <h1>منصة ClinicOS</h1><p>إيصال استلام اشتراك رقم <b>${p.receipt_no}</b></p>
+  <table><tr><td>العيادة</td><td>${esc(clinicName)}</td></tr><tr><td>المبلغ</td><td><b>${money(p.amount)}</b></td></tr><tr><td>طريقة الدفع</td><td>${PAY[p.method] || p.method}</td></tr>
+  <tr><td>رقم العملية</td><td>${esc(p.reference || '—')}</td></tr><tr><td>مدة الاشتراك المضافة</td><td>${p.extended_days} يوم</td></tr><tr><td>التاريخ</td><td>${new Date(p.paid_at).toLocaleString('ar-EG')}</td></tr>
+  ${p.note ? `<tr><td>ملاحظة</td><td>${esc(p.note)}</td></tr>` : ''}</table><p style="margin-top:40px;color:#888">شكرًا لاشتراككم في ClinicOS</p></body></html>`);
+  w.document.close(); setTimeout(() => w.print(), 300);
+}
+async function paymentsPage() {
+  const y = new Date(); const from = new Date(y.getFullYear() - 1, y.getMonth(), 1).toISOString().slice(0, 10);
+  const [clinics, pays, rev] = await Promise.all([rpc('clinicos_platform_clinics'), q(sb.from('clinicos_platform_payments').select('*').order('paid_at', { ascending: false }).limit(500)),
+    can('super_admin', 'finance_admin') ? rpc('clinicos_platform_revenue', { p_from: from, p_to: y.toISOString().slice(0, 10) }) : Promise.resolve([])]);
+  const cname = (id) => clinics.find((c) => c.clinic_id === id)?.name || '—';
+  const thisMonth = y.toISOString().slice(0, 7);
+  const sum = (arr) => arr.reduce((s, r) => s + +r.total, 0);
+  const months = [...new Set(rev.map((r) => r.month))];
+  const stat = (l, v) => h('div', { class: 'card stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
+  const cols = [{ t: 'رقم الإيصال', k: 'receipt_no' }, { t: 'العيادة', f: (r) => cname(r.clinic_id) }, { t: 'المبلغ', k: 'amount' }, { t: 'الطريقة', f: (r) => PAY[r.method] || r.method },
+    { t: 'المرجع', k: 'reference' }, { t: 'أيام', k: 'extended_days' }, { t: 'التاريخ', f: (r) => r.paid_at.slice(0, 10) }, { t: 'ملاحظة', k: 'note' }];
+  return h('div', {},
+    h('div', { class: 'grid g4' }, stat('إيرادات هذا الشهر', money(sum(rev.filter((r) => r.month === thisMonth)))), stat('إيرادات آخر 12 شهر', money(sum(rev))),
+      stat('عدد المدفوعات', pays.length), stat('متوسط الدفعة', money(pays.length ? pays.reduce((s, p) => s + +p.amount, 0) / pays.length : 0))),
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'المدفوعات'), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn', onclick: () => exportCSV('مدفوعات_المنصة', cols, pays) }, '⬇️ تصدير Excel'),
+      h('button', { class: 'btn primary', onclick: () => recordPayment(clinics) }, '＋ تسجيل دفعة')),
+      h('p', { class: 'muted' }, 'سجّل هنا أي اشتراك تم دفعه (إنستاباي، فودافون كاش، تحويل، نقدي…). التسجيل يمدد اشتراك العيادة تلقائيًا ويطبع إيصالًا. المدفوعات لا يمكن تعديلها أو حذفها.'),
+      table([{ t: '#', k: 'receipt_no' }, { t: 'العيادة', f: (r) => cname(r.clinic_id) }, { t: 'المبلغ', f: (r) => h('b', {}, money(r.amount)) }, { t: 'الطريقة', f: (r) => PAY[r.method] || r.method },
+        { t: 'المرجع', f: (r) => r.reference || '—' }, { t: 'تمديد', f: (r) => r.extended_days ? r.extended_days + ' يوم' : '—' }, { t: 'التاريخ', f: (r) => dt(r.paid_at) },
+        { t: '', f: (r) => h('button', { class: 'btn sm', onclick: () => printReceipt(r, cname(r.clinic_id)) }, '🖨️ إيصال') }], pays, 'لم تُسجل مدفوعات بعد')),
+    rev.length ? h('div', { class: 'card' }, h('h2', {}, 'الإيرادات الشهرية حسب البرنامج'),
+      table([{ t: 'الشهر', f: (m) => m }, ...S.products.map((p) => ({ t: p.name_ar, f: (m) => money(sum(rev.filter((r) => r.month === m && r.product_name === p.name_ar))) })),
+        { t: 'الإجمالي', f: (m) => h('b', {}, money(sum(rev.filter((r) => r.month === m)))) }], months)) : null);
 }
 
 window.addEventListener('hashchange', render);

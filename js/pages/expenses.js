@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, today } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, today, exportCSV, exportBtn } from '../core.js';
 
 const BUCKET = { rent: 'إيجار', salaries: 'مرتبات', materials: 'خامات', lab: 'معمل', utilities: 'مرافق', marketing: 'تسويق', maintenance: 'صيانة', equipment: 'أجهزة', taxes: 'ضرائب', other: 'أخرى' };
 const PAY = [['cash', 'نقدي'], ['bank_transfer', 'تحويل'], ['card', 'بطاقة'], ['wallet', 'محفظة'], ['cheque', 'شيك']];
@@ -31,5 +31,9 @@ export async function expensesPage() {
   const addCat = can('expenses.write') ? h('button', { class: 'btn', onclick: () => formModal('بند مصروفات جديد', [{ k: 'name', t: 'الاسم', req: true }, { k: 'bucket', t: 'النوع', type: 'select', options: Object.entries(BUCKET) },
     { k: 'oh', t: 'يدخل في التكاليف الثابتة (للتسعير)', type: 'checkbox', value: true }], async (v) => { await q(sb.from('clinicos_expense_categories').insert({ clinic_id: c, name: v.name, bucket: v.bucket, is_overhead: v.oh })); location.reload(); }) }, 'بند جديد') : null;
   await load();
-  return h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row' }, 'من', fromI, 'إلى', toI, h('span', { class: 'spacer' }), addCat, add)), summary, h('div', { class: 'card' }, body));
+  const exp = exportBtn('تصدير', async () => {
+    const rows = await q(sb.from('clinicos_expenses').select('*, clinicos_expense_categories(name)').eq('branch_id', b).gte('expense_date', from).lte('expense_date', to).order('expense_date'));
+    exportCSV('المصروفات', [{ t: 'التاريخ', k: 'expense_date' }, { t: 'البند', f: (r) => r.clinicos_expense_categories?.name }, { t: 'الوصف', k: 'description' }, { t: 'المبلغ', k: 'amount' }, { t: 'الدفع', k: 'payment_method' }, { t: 'المرجع', k: 'reference' }, { t: 'الحالة', f: (r) => r.status === 'void' ? 'ملغي' : 'مسجل' }], rows);
+  });
+  return h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row' }, 'من', fromI, 'إلى', toI, h('span', { class: 'spacer' }), exp, addCat, add)), summary, h('div', { class: 'card' }, body));
 }

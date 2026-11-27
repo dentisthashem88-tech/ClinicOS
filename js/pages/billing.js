@@ -1,10 +1,46 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText } from '../core.js';
 import { setTitle } from '../app.js';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
 
 export async function billingPage({ params }) {
-  let status = params.status || '';
+  let view = params.view || 'invoices';
+  const holder = h('div', {});
+  const bar = h('div', { class: 'tabs' });
+  const draw = async () => {
+    bar.replaceChildren(h('button', { class: view === 'invoices' ? 'active' : '', onclick: () => { view = 'invoices'; draw(); } }, 'الفواتير'),
+      h('button', { class: view === 'debts' ? 'active' : '', onclick: () => { view = 'debts'; draw(); } }, 'متأخرات المرضى'));
+    holder.replaceChildren(h('div', { class: 'empty' }, 'جارِ التحميل…'));
+    try { holder.replaceChildren(view === 'debts' ? await receivablesView() : await invoicesView(params)); } catch (e) { holder.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
+  };
+  await draw();
+  return h('div', { class: 'card' }, bar, holder);
+}
+
+async function receivablesView() {
+  const rows = await rpc('clinicos_receivables', { p_clinic: state.clinic.clinic_id, p_branch: state.branch.id });
+  const total = rows.reduce((s, r) => s + +r.balance, 0);
+  const days = (t) => t ? Math.floor((Date.now() - new Date(t)) / 864e5) : 0;
+  const remind = (r) => run(async () => {
+    const body = `مرحبًا ${r.full_name}، نود تذكيركم بوجود رصيد مستحق قدره ${money(r.balance)} لدى ${state.clinic.clinic_name}. شكرًا لتعاونكم.`;
+    await rpc('clinicos_queue_custom_message', { p_patient: r.patient_id, p_body: body, p_kind: 'balance_due' });
+  }, 'تمت إضافة التذكير لطابور واتساب');
+  const wa = (r) => 'https://wa.me/' + String(r.phone || '').replace(/^0/, '20').replace(/^\+/, '') + '?text=' + encodeURIComponent(`مرحبًا ${r.full_name}، نود تذكيركم بوجود رصيد مستحق قدره ${money(r.balance)} لدى ${state.clinic.clinic_name}. شكرًا لكم.`);
+  const cols = [{ t: 'المريض', k: 'full_name' }, { t: 'رقم الملف', k: 'file_number' }, { t: 'الموبايل', k: 'phone' }, { t: 'عدد الفواتير', k: 'invoices' },
+    { t: 'الإجمالي', k: 'total' }, { t: 'المدفوع', k: 'paid' }, { t: 'المتبقي', k: 'balance' }, { t: 'أقدم فاتورة (يوم)', f: (r) => days(r.oldest_issue) }];
+  return h('div', {},
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'card stat', style: 'margin:0' }, h('div', { class: 'v', style: 'color:#c2410c' }, money(total)), h('div', { class: 'l' }, `إجمالي المتأخرات (${rows.length} مريض)`)),
+      h('span', { class: 'spacer' }), exportBtn('تصدير المتأخرات', () => exportCSV('متأخرات_المرضى', cols, rows))),
+    table([{ t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id + '?tab=bills' }, r.full_name) }, { t: 'الموبايل', f: (r) => r.phone || '—' }, { t: 'فواتير', k: 'invoices' },
+      { t: 'الإجمالي', f: (r) => money(r.total) }, { t: 'المدفوع', f: (r) => money(r.paid) }, { t: 'المتبقي', f: (r) => h('b', { style: 'color:#c2410c' }, money(r.balance)) },
+      { t: 'منذ', f: (r) => { const n = days(r.oldest_issue); return h('span', { class: 'badge ' + (n > 60 ? 'bad' : n > 30 ? 'warn' : '') }, n + ' يوم'); } },
+      { t: 'آخر دفعة', f: (r) => d(r.last_payment) },
+      { t: '', f: (r) => r.phone ? h('div', { class: 'row' }, can('reminders.manage') ? h('button', { class: 'btn sm', onclick: () => remind(r) }, '📨 تذكير تلقائي') : null,
+        h('a', { class: 'btn sm', href: wa(r), target: '_blank' }, '💬 واتساب')) : '' }], rows, 'لا توجد متأخرات 🎉'));
+}
+
+async function invoicesView(params) {
+  let status = params?.status || '';
   const body = h('div', {});
   const load = async () => {
     let qq = sb.from('clinicos_invoices').select('*, patients(full_name, file_number)').eq('branch_id', state.branch.id).order('issued_at', { ascending: false, nullsFirst: true }).limit(200);
@@ -18,7 +54,11 @@ export async function billingPage({ params }) {
   const sel = h('select', { style: 'width:auto', onchange: (e) => { status = e.target.value; load(); } },
     [['', 'كل الحالات'], ['draft', 'مسودة'], ['issued', 'صادرة'], ['part_paid', 'مدفوعة جزئيًا'], ['paid', 'مدفوعة'], ['void', 'ملغاة']].map(([v, l]) => h('option', { value: v, selected: v === status }, l)));
   await load();
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, sel, h('span', { class: 'spacer' }), h('span', { class: 'muted' }, 'لإنشاء فاتورة افتح ملف المريض ← تبويب الفواتير')), h('div', { style: 'margin-top:12px' }, body));
+  const exp = exportBtn('تصدير الفواتير', async () => {
+    const rows = await q(sb.from('clinicos_invoices').select('number,status,issued_at, patients(full_name,file_number)').eq('branch_id', state.branch.id).order('issued_at', { ascending: false }).limit(5000));
+    exportCSV('الفواتير', [{ t: 'رقم الفاتورة', k: 'number' }, { t: 'المريض', f: (r) => r.patients?.full_name }, { t: 'رقم الملف', f: (r) => r.patients?.file_number }, { t: 'الحالة', f: (r) => statusBadge(r.status).textContent }, { t: 'تاريخ الإصدار', f: (r) => r.issued_at ? r.issued_at.slice(0, 10) : '' }], rows);
+  });
+  return h('div', {}, h('div', { class: 'row' }, sel, h('span', { class: 'spacer' }), exp, h('span', { class: 'muted' }, 'لإنشاء فاتورة افتح ملف المريض ← تبويب الفواتير')), h('div', { style: 'margin-top:12px' }, body));
 }
 
 export async function invoicePage({ id, refresh }) {
@@ -76,10 +116,7 @@ export async function invoicePage({ id, refresh }) {
 
 function printInvoice(inv, items, pays, total) {
   const paid = pays.reduce((s, p) => s + +p.amount, 0);
-  const w = window.open('', '_blank');
-  w.document.write(`<html dir="rtl"><head><title>فاتورة ${inv.number}</title><style>body{font-family:Cairo,Arial;padding:30px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px;text-align:right}h1{color:#0f766e}</style></head><body>
-  <h1>${state.clinic.clinic_name}</h1><p>فاتورة رقم <b>${inv.number}</b> — ${d(inv.issued_at || new Date())}</p><p>المريض: <b>${inv.patients?.full_name}</b> (ملف ${inv.patients?.file_number})</p>
-  <table><tr><th>الوصف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${items.map((i) => `<tr><td>${i.description}</td><td>${i.quantity}</td><td>${money(i.unit_price)}</td><td>${money(i.quantity * i.unit_price)}</td></tr>`).join('')}</table>
-  <h3>الإجمالي: ${money(total)} — المدفوع: ${money(paid)} — المتبقي: ${money(total - paid)}</h3></body></html>`);
-  w.document.close(); w.print();
+  printDoc('فاتورة ' + inv.number, `<h2>فاتورة رقم ${esc(inv.number)}</h2><p>التاريخ: ${d(inv.issued_at || new Date())} — المريض: <b>${esc(inv.patients?.full_name)}</b> (ملف ${inv.patients?.file_number ?? ''})</p>
+  <table><tr><th>الوصف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${items.map((i) => `<tr><td>${esc(i.description)}</td><td>${i.quantity}</td><td>${money(i.unit_price)}</td><td>${money(i.quantity * i.unit_price)}</td></tr>`).join('')}</table>
+  <h3>الإجمالي: ${money(total)} — المدفوع: ${money(paid)} — المتبقي: ${money(total - paid)}</h3>`);
 }

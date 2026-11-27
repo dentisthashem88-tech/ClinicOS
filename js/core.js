@@ -187,3 +187,28 @@ export function changePasswordModal() {
     toast('تم تغيير كلمة المرور');
   });
 }
+
+/* ---------- Excel export (CSV with BOM so Excel shows Arabic correctly) ---------- */
+export function exportCSV(filename, cols, rows) {
+  const cell = (v) => { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = [cols.map((c) => cell(c.t)).join(','), ...rows.map((r) => cols.map((c) => cell(c.f ? c.f(r) : r[c.k])).join(','))].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = filename.replace(/[^\w؀-ۿ-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.append(a); a.click(); a.remove();
+}
+export function exportBtn(label, fn) { return h('button', { class: 'btn', onclick: () => run(fn, 'تم التصدير — افتح الملف بـ Excel') }, '⬇️ ' + (label || 'تصدير Excel')); }
+
+/* ---------- printable documents with the clinic letterhead (logo, name, phone, address) ---------- */
+export async function printDoc(title, bodyHtml) {
+  const s = (await q(sb.from('clinicos_clinic_settings').select('display_name,phone,address,logo_data').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
+  const w = window.open('', '_blank');
+  w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+  body{font-family:Cairo,Arial,sans-serif;padding:28px;color:#1f2933}header{display:flex;align-items:center;gap:16px;border-bottom:3px solid #0f766e;padding-bottom:12px;margin-bottom:18px}
+  header img{max-height:80px;max-width:160px}header h1{margin:0;color:#0f766e;font-size:24px}header p{margin:2px 0;color:#555;font-size:13px}
+  table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:right}th{background:#f3f6f8}
+  footer{margin-top:40px;font-size:12px;color:#888;border-top:1px solid #ddd;padding-top:8px}pre{font-family:inherit;font-size:17px;white-space:pre-wrap}</style></head><body>
+  <header>${s.logo_data ? `<img src="${s.logo_data}">` : ''}<div><h1>${esc(s.display_name || state.clinic.clinic_name)}</h1>${s.phone ? `<p>☎ ${esc(s.phone)}</p>` : ''}${s.address ? `<p>${esc(s.address)}</p>` : ''}</div></header>
+  ${bodyHtml}<footer>${esc(state.branch?.name || '')} — طُبع في ${new Date().toLocaleString('ar-EG')}</footer></body></html>`);
+  w.document.close(); setTimeout(() => w.print(), 400);
+}

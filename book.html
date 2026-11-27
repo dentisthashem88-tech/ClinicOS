@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>احجز موعدك</title>
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="icon" href="assets/icon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/style.css" />
+  <style>
+    body{background:linear-gradient(180deg,#e6f6f4 0,#f4f6f8 320px)}
+    .wrap{max-width:560px;margin:0 auto;padding:18px}
+    .head{text-align:center;margin:10px 0 18px}.head img{max-height:84px;max-width:200px}.head h1{margin:8px 0 2px;color:#0f766e}
+    .step{margin-bottom:14px}.step>b{display:block;margin-bottom:6px}
+    .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+    .slot{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 0;text-align:center;cursor:pointer;direction:ltr}
+    .slot.sel{background:#0f766e;color:#fff;border-color:#0f766e}
+    .days{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+    .day{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 12px;text-align:center;cursor:pointer;min-width:70px}
+    .day.sel{background:#0f766e;color:#fff;border-color:#0f766e}.day small{display:block;font-size:11px;opacity:.8}
+    .done{text-align:center;padding:30px 10px}.done .big{font-size:56px}
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app"><div class="splash">جارِ التحميل…</div></div>
+  <div id="toasts"></div>
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+    import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+    for (const m of ['replaceChildren', 'append', 'prepend']) { const o = Element.prototype[m]; Element.prototype[m] = function (...n) { return o.apply(this, n.filter((x) => x != null && x !== false)); }; }
+    const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+    const app = document.getElementById('app');
+    const slug = new URLSearchParams(location.search).get('c') || '';
+    const h = (t, a = {}, ...c) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v); } for (const x of c.flat()) if (x != null && x !== false) e.append(x instanceof Node ? x : document.createTextNode(String(x))); return e; };
+    const toast = (m, err) => { const t = h('div', { class: 'toast' + (err ? ' err' : '') }, m); document.getElementById('toasts').append(t); setTimeout(() => t.remove(), 5000); };
+    const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; };
+    const ERR = { 'slot not available': 'هذا الموعد لم يعد متاحًا، اختر موعدًا آخر', 'invalid phone': 'رقم الموبايل غير صحيح', 'too many pending': 'لديك طلبات حجز قيد المراجعة بالفعل', 'busy': 'الضغط كبير الآن، حاول بعد قليل', 'booking unavailable': 'الحجز الأونلاين غير متاح حاليًا' };
+    const errText = (e) => { const m = e?.message || ''; for (const k in ERR) if (m.includes(k)) return ERR[k]; return 'حدث خطأ، حاول مرة أخرى'; };
+    const DAYN = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    const iso = (d) => d.toLocaleDateString('en-CA');
+    const ampm = (t) => { const [H, M] = t.split(':').map(Number); return `${H % 12 || 12}:${String(M).padStart(2, '0')} ${H < 12 ? 'ص' : 'م'}`; };
+
+    async function main() {
+      let info;
+      try { info = await rpc('clinicos_public_booking_info', { p_slug: slug }); } catch (e) { info = null; }
+      if (!info?.ok) { app.replaceChildren(h('div', { class: 'card done' }, h('div', { class: 'big' }, '📅'), h('h2', {}, 'الحجز الأونلاين غير متاح'), h('p', { class: 'muted' }, 'تأكد من الرابط أو تواصل مع العيادة مباشرة.'))); return; }
+      document.title = 'احجز موعدك — ' + info.name;
+      const sel = { branch: info.branches[0]?.id, service: '', date: null, time: null };
+      const daysBox = h('div', { class: 'days' }), slotsBox = h('div', { class: 'slots' });
+      const head = h('div', { class: 'head' }, info.logo ? h('img', { src: info.logo }) : null, h('h1', {}, info.name),
+        h('div', { class: 'muted' }, [info.address, info.phone ? '☎ ' + info.phone : null].filter(Boolean).join(' — ')));
+      const form = h('div', { class: 'card' });
+      const loadSlots = async () => {
+        sel.time = null; slotsBox.replaceChildren(h('span', { class: 'muted' }, 'جارِ تحميل المواعيد…'));
+        const s = await rpc('clinicos_public_booking_slots', { p_slug: slug, p_branch: sel.branch, p_date: sel.date }).catch(() => []);
+        slotsBox.replaceChildren(...(s.length ? s.map((t) => h('div', { class: 'slot', onclick: (e) => { sel.time = t; slotsBox.querySelectorAll('.slot').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); } }, ampm(t)))
+          : [h('span', { class: 'muted' }, 'لا توجد مواعيد متاحة في هذا اليوم — جرّب يومًا آخر')]));
+      };
+      const drawDays = () => {
+        daysBox.replaceChildren();
+        for (let i = 0; i < 21; i++) {
+          const d = new Date(); d.setDate(d.getDate() + i);
+          if (!info.work_days.includes(d.getDay())) continue;
+          const el = h('div', { class: 'day' + (iso(d) === sel.date ? ' sel' : ''), onclick: () => { sel.date = iso(d); drawDays(); loadSlots(); } },
+            i === 0 ? 'اليوم' : i === 1 ? 'غدًا' : DAYN[d.getDay()], h('small', {}, d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })));
+          daysBox.append(el);
+          if (!sel.date) { sel.date = iso(d); el.classList.add('sel'); }
+        }
+      };
+      const name = h('input', { placeholder: 'الاسم بالكامل' }), phone = h('input', { type: 'tel', placeholder: '01xxxxxxxxx', style: 'direction:ltr' }), notes = h('textarea', { placeholder: 'سبب الزيارة أو ملاحظات (اختياري)' });
+      const submit = h('button', { class: 'btn primary', style: 'width:100%;justify-content:center;padding:12px;font-size:17px', onclick: async () => {
+        if (!sel.time) return toast('اختر موعدًا', true);
+        if (name.value.trim().length < 2) return toast('اكتب اسمك', true);
+        if (!/^\+?[0-9]{8,15}$/.test(phone.value.replace(/[\s-]/g, ''))) return toast('رقم الموبايل غير صحيح', true);
+        submit.disabled = true;
+        try {
+          const r = await rpc('clinicos_public_book', { p_slug: slug, p_branch: sel.branch, p_name: name.value.trim(), p_phone: phone.value.replace(/[\s-]/g, ''), p_date: sel.date, p_time: sel.time, p_service: sel.service || null, p_notes: notes.value.trim() || null });
+          app.replaceChildren(head, h('div', { class: 'card done' }, h('div', { class: 'big' }, '✅'), h('h2', {}, 'تم استلام طلب الحجز'),
+            h('p', {}, 'رقم الطلب: ', h('b', {}, '#' + r.ref)), h('p', {}, new Date(r.starts_at).toLocaleString('ar-EG', { dateStyle: 'full', timeStyle: 'short' })),
+            h('p', { class: 'muted' }, 'ستتواصل معك العيادة لتأكيد الموعد. سيصلك تذكير قبل الموعد.'),
+            info.phone ? h('a', { class: 'btn', href: 'tel:' + info.phone }, '☎ اتصل بالعيادة') : null));
+        } catch (e) { toast(errText(e), true); submit.disabled = false; if (String(e?.message).includes('slot')) loadSlots(); }
+      } }, 'تأكيد الحجز');
+      form.append(
+        info.branches.length > 1 ? h('div', { class: 'step' }, h('b', {}, 'الفرع'), h('select', { onchange: (e) => { sel.branch = e.target.value; loadSlots(); } }, info.branches.map((b) => h('option', { value: b.id }, b.name)))) : null,
+        info.services.length ? h('div', { class: 'step' }, h('b', {}, 'الخدمة (اختياري)'), h('select', { onchange: (e) => { sel.service = e.target.value; } }, h('option', { value: '' }, '— كشف / استشارة —'), info.services.map((s) => h('option', { value: s.id }, s.name)))) : null,
+        h('div', { class: 'step' }, h('b', {}, 'اليوم'), daysBox), h('div', { class: 'step' }, h('b', {}, 'الوقت'), slotsBox),
+        h('div', { class: 'step' }, h('b', {}, 'بياناتك'), h('div', { style: 'display:grid;gap:8px' }, name, phone, notes)),
+        info.note ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, info.note) : null, submit);
+      app.replaceChildren(head, form, h('p', { class: 'muted', style: 'text-align:center;font-size:12px' }, 'مدعوم بواسطة ClinicOS'));
+      drawDays(); if (!sel.branch) return; loadSlots();
+    }
+    main();
+  </script>
+</body>
+</html>
