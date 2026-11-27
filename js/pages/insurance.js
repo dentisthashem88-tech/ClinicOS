@@ -1,0 +1,86 @@
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services } from '../core.js';
+
+const KIND = { syndicate: 'نقابة', insurance: 'شركة تأمين', company: 'شركة', government: 'جهة حكومية', other: 'أخرى' };
+
+export async function insurancePage() {
+  const c = state.clinic.clinic_id;
+  let tab = can('insurance.manage') ? 'payers' : 'claims';
+  const body = h('div', {}); const bar = h('div', { class: 'tabs' });
+  const tabs = [['payers', 'الجهات والتعاقدات', can('insurance.manage')], ['claims', 'المطالبات', can('claims.manage')], ['aging', 'أعمار الديون', can('claims.manage') || can('reports.financial')]].filter((t) => t[2]);
+  const draw = async () => {
+    bar.replaceChildren(...tabs.map(([k, t]) => h('button', { class: k === tab ? 'active' : '', onclick: () => { tab = k; draw(); } }, t)));
+    body.replaceChildren(await ({ payers, claims, aging })[tab]());
+  };
+
+  async function payers() {
+    const [ps, cts] = await Promise.all([q(sb.from('clinicos_payers').select('*').eq('clinic_id', c).order('name')), q(sb.from('clinicos_payer_contracts').select('*').eq('clinic_id', c))]);
+    const wrap = h('div', {}, h('button', { class: 'btn primary', onclick: () => formModal('جهة جديدة', [
+      { k: 'name', t: 'الاسم', req: true, full: true, ph: 'مثال: نقابة المهندسين' }, { k: 'kind', t: 'النوع', type: 'select', options: Object.entries(KIND) },
+      { k: 'terms', t: 'مدة السداد (يوم)', type: 'number', value: 30 }, { k: 'contact', t: 'مسؤول التواصل' }, { k: 'phone', t: 'التليفون' }, { k: 'email', t: 'البريد', type: 'email' }],
+      async (v) => { await q(sb.from('clinicos_payers').insert({ clinic_id: c, name: v.name, kind: v.kind, payment_terms_days: +v.terms || 30, contact_person: v.contact || null, phone: v.phone || null, email: v.email || null })); draw(); }) }, '＋ جهة جديدة'));
+    if (!ps.length) wrap.append(h('div', { class: 'empty' }, 'أضف النقابات وشركات التأمين المتعاقد معها'));
+    for (const p of ps) {
+      const mine = cts.filter((x) => x.payer_id === p.id);
+      wrap.append(h('div', { class: 'card', style: 'margin-top:12px' },
+        h('div', { class: 'row' }, h('b', {}, p.name), badge(KIND[p.kind]), h('span', { class: 'muted' }, `سداد خلال ${p.payment_terms_days} يوم`), p.phone ? h('span', { class: 'muted' }, '☎ ' + p.phone) : null, h('span', { class: 'spacer' }),
+          h('button', { class: 'btn sm', onclick: () => formModal('تعاقد جديد مع ' + p.name, [
+            { k: 'ref', t: 'رقم/مرجع العقد' }, { k: 'cov', t: 'نسبة التغطية الافتراضية %', type: 'number', value: 100, min: 0 },
+            { k: 'disc', t: 'خصم على الأسعار %', type: 'number', value: 0, min: 0 }, { k: 'limit', t: 'حد سنوي لكل مريض (اختياري)', type: 'number' },
+            { k: 'from', t: 'يبدأ من', type: 'date', req: true, value: new Date().toISOString().slice(0, 10) }, { k: 'to', t: 'ينتهي في', type: 'date' },
+            { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true }],
+            async (v) => { await q(sb.from('clinicos_payer_contracts').insert({ clinic_id: c, payer_id: p.id, reference: v.ref || null, default_coverage_percent: +v.cov, discount_percent: +v.disc || 0,
+              annual_limit_per_patient: v.limit ? +v.limit : null, starts_on: v.from, ends_on: v.to || null, notes: v.notes || null })); draw(); }) }, '＋ تعاقد')),
+        table([{ t: 'المرجع', f: (r) => r.reference || '—' }, { t: 'التغطية', f: (r) => r.default_coverage_percent + '%' }, { t: 'الخصم', f: (r) => r.discount_percent + '%' },
+          { t: 'الحد السنوي', f: (r) => money(r.annual_limit_per_patient) }, { t: 'المدة', f: (r) => d(r.starts_on) + ' ← ' + (r.ends_on ? d(r.ends_on) : 'مفتوح') }, { t: 'الحالة', f: (r) => statusBadge(r.status) },
+          { t: '', f: (r) => h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => contractServices(r) }, 'تغطية الخدمات'),
+            h('button', { class: 'btn sm', onclick: () => run(async () => { await q(sb.from('clinicos_payer_contracts').update({ status: r.status === 'active' ? 'suspended' : 'active' }).eq('id', r.id)); draw(); }) }, r.status === 'active' ? 'إيقاف' : 'تفعيل')) }],
+          mine, 'لا توجد تعاقدات')));
+    }
+    return wrap;
+  }
+  async function contractServices(ct) {
+    const [svc, rows] = await Promise.all([services(), q(sb.from('clinicos_payer_contract_services').select('*').eq('contract_id', ct.id))]);
+    const map = Object.fromEntries(rows.map((r) => [r.service_id, r]));
+    formModal('تغطية الخدمات — اتركها فارغة لتطبيق النسبة الافتراضية (' + ct.default_coverage_percent + '%)',
+      svc.filter((s) => s.active).flatMap((s) => [
+        { k: 'p_' + s.id, t: s.name + ' — نسبة %', type: 'number', value: map[s.id]?.coverage_percent ?? '' },
+        { k: 'x_' + s.id, t: 'غير مغطاة', type: 'checkbox', value: map[s.id]?.excluded }]),
+      async (v) => {
+        for (const s of svc.filter((x) => x.active)) {
+          const pct = v['p_' + s.id], ex = v['x_' + s.id];
+          if (pct === '' && !ex && !map[s.id]) continue;
+          await q(sb.from('clinicos_payer_contract_services').upsert({ contract_id: ct.id, clinic_id: c, service_id: s.id, coverage_percent: pct === '' ? null : +pct, excluded: !!ex }));
+        }
+        toast('تم الحفظ');
+      });
+  }
+  async function claims() {
+    const rows = await q(sb.from('clinicos_claims').select('*, clinicos_payers(name), patients(full_name), clinicos_invoices(number)').eq('clinic_id', c).order('created_at', { ascending: false }).limit(300));
+    const act = (r) => {
+      const b = [];
+      if (r.status === 'draft') b.push(['submitted', 'تقديم'], ['cancelled', 'إلغاء']);
+      if (r.status === 'submitted') b.push(['approved', 'اعتماد'], ['partially_approved', 'اعتماد جزئي'], ['rejected', 'رفض']);
+      if (['approved', 'partially_approved'].includes(r.status)) b.push(['paid', 'تسجيل السداد']);
+      if (r.status === 'rejected') b.push(['draft', 'إعادة كمسودة']);
+      return h('div', { class: 'row' }, b.map(([s, l]) => h('button', { class: 'btn sm', onclick: () => update(r, s) }, l)));
+    };
+    const update = (r, s) => {
+      const fields = s === 'approved' || s === 'partially_approved' ? [{ k: 'approved', t: 'المبلغ المعتمد', type: 'number', req: true, step: '0.01', value: r.claimed_amount }]
+        : s === 'paid' ? [{ k: 'paid', t: 'المبلغ المسدد', type: 'number', req: true, step: '0.01', value: r.approved_amount ?? r.claimed_amount }, { k: 'ref', t: 'رقم الشيك/التحويل', req: true }]
+        : s === 'rejected' ? [{ k: 'reason', t: 'سبب الرفض', type: 'textarea', req: true, full: true }] : [];
+      const go = async (v = {}) => { await rpc('clinicos_update_claim', { p_claim: r.id, p_status: s, p_approved: v.approved ? +v.approved : null, p_paid: v.paid ? +v.paid : null, p_reference: v.ref || null, p_reason: v.reason || null }); toast('تم التحديث'); draw(); };
+      fields.length ? formModal('تحديث المطالبة #' + r.claim_number, fields, go) : run(go);
+    };
+    return table([{ t: '#', k: 'claim_number' }, { t: 'الجهة', f: (r) => r.clinicos_payers?.name }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
+      { t: 'الفاتورة', f: (r) => h('a', { href: '#/invoice/' + r.invoice_id }, r.clinicos_invoices?.number) }, { t: 'المطلوب', f: (r) => money(r.claimed_amount) },
+      { t: 'المعتمد', f: (r) => money(r.approved_amount) }, { t: 'المسدد', f: (r) => money(r.paid_amount) }, { t: 'الحالة', f: (r) => statusBadge(r.status) },
+      { t: 'تاريخ التقديم', f: (r) => d(r.submitted_at) }, { t: '', f: act }], rows, 'لا توجد مطالبات — أنشئها من صفحة الفاتورة');
+  }
+  async function aging() {
+    const rows = await q(sb.from('clinicos_claims_aging').select('*').eq('clinic_id', c));
+    return table([{ t: 'الجهة', k: 'payer_name' }, { t: 'عدد المطالبات', k: 'open_claims' }, { t: 'إجمالي المستحق', f: (r) => money(r.outstanding) },
+      { t: '0-30 يوم', f: (r) => money(r.d0_30) }, { t: '31-60', f: (r) => money(r.d31_60) }, { t: '61-90', f: (r) => money(r.d61_90) }, { t: 'أكثر من 90', f: (r) => h('b', { style: 'color:#c2410c' }, money(r.d90_plus)) }], rows, 'لا توجد مستحقات مفتوحة');
+  }
+  await draw();
+  return h('div', { class: 'card' }, bar, body);
+}

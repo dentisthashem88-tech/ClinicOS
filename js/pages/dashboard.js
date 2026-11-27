@@ -1,0 +1,39 @@
+import { sb, state, can, h, q, rpc, money, tm, today, table, statusBadge, run, toast } from '../core.js';
+
+export async function dashboardPage() {
+  const c = state.clinic.clinic_id, b = state.branch.id;
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  const stats = h('div', { class: 'grid g4' });
+  const stat = (l, v) => h('div', { class: 'card stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
+
+  const tasks = [];
+  let appts = [];
+  if (can('appointments.read')) tasks.push(q(sb.from('clinicos_appointments').select('id,starts_at,status,reason,patient_id,patients(full_name,phone)')
+    .eq('branch_id', b).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')).then((r) => { appts = r; }));
+  let fin = null;
+  if (can('reports.financial')) tasks.push(rpc('clinicos_financial_report', { p_clinic: c, p_period: 'monthly', p_anchor: today(), p_branch: b }).then((r) => { fin = r?.[0]; }).catch(() => {}));
+  let low = [];
+  if (can('inventory.read')) tasks.push(q(sb.from('clinicos_stock_levels').select('*').eq('branch_id', b).eq('is_low', true)).then((r) => { low = r; }).catch(() => {}));
+  let patientsCount = null;
+  if (can('patients.read')) tasks.push(sb.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', c).gte('created_at', new Date(start.getFullYear(), start.getMonth(), 1).toISOString()).then((r) => { patientsCount = r.count; }));
+  await Promise.all(tasks);
+
+  stats.append(
+    stat('مواعيد اليوم', appts.filter((a) => !['cancelled', 'canceled'].includes(a.status)).length),
+    stat('مرضى جدد هذا الشهر', patientsCount ?? '—'),
+    fin ? stat('المحصّل هذا الشهر', money(fin.collected)) : stat('—', '—'),
+    fin ? stat('المستحق', money(fin.outstanding_as_of_end)) : stat('أصناف قاربت على النفاد', low.length));
+
+  const attendance = can('attendance.record') ? h('div', { class: 'card' }, h('h2', {}, 'الحضور'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn primary', onclick: () => run(() => rpc('clinicos_check_in', { p_clinic: c, p_branch: b }), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
+      h('button', { class: 'btn', onclick: () => run(() => rpc('clinicos_check_out', { p_clinic: c }), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
+
+  return h('div', {}, stats, attendance,
+    can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),
+      table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
+        { t: 'التليفون', f: (r) => r.patients?.phone || '—' }, { t: 'السبب', k: 'reason' }, { t: 'الحالة', f: (r) => statusBadge(r.status) }], appts, 'لا توجد مواعيد اليوم')) : null,
+    low.length ? h('div', { class: 'card' }, h('h2', {}, '⚠️ أصناف قاربت على النفاد'),
+      table([{ t: 'الصنف', k: 'name' }, { t: 'الرصيد', k: 'on_hand' }, { t: 'الحد الأدنى', k: 'minimum_qty' }], low)) : null);
+}

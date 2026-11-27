@@ -1,0 +1,174 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js';
+
+export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+
+/* ---------- global state ---------- */
+export const state = { user: null, contexts: [], clinic: null, branch: null };
+export const can = (perm) => !!state.clinic && (state.clinic.role === 'owner' || (state.clinic.permissions || []).includes(perm));
+export const writable = () => ['active', 'trial'].includes(state.clinic?.subscription?.status) && new Date(state.clinic?.subscription?.expires_at) > new Date();
+
+/* ---------- error translation ---------- */
+const ERR = {
+  '42501': 'ليس لديك صلاحية لهذا الإجراء',
+  '23505': 'السجل موجود بالفعل',
+  '23P01': 'يوجد تعارض في المواعيد',
+  '23514': 'البيانات لا تحقق شروط النظام',
+  '22023': 'بيانات غير صحيحة',
+};
+const MSG = {
+  'cancellation reason required': 'يجب كتابة سبب الإلغاء',
+  'doctor already has an overlapping appointment': 'الطبيب لديه موعد آخر في نفس الوقت',
+  'insufficient stock': 'الكمية غير متوفرة في المخزن',
+  'plan must be accepted before treatment': 'يجب اعتماد خطة العلاج أولاً',
+  'invoice must be issued first': 'يجب إصدار الفاتورة أولاً',
+  'already checked in today': 'تم تسجيل الحضور اليوم بالفعل',
+  'no open check-in for today': 'لا يوجد تسجيل حضور مفتوح اليوم',
+  'reason required': 'يجب كتابة السبب',
+  'a reason (5+ characters) is required': 'يجب كتابة سبب (5 أحرف على الأقل)',
+  'not an employee': 'حسابك غير مرتبط بملف موظف',
+  'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة',
+};
+export function errText(e) {
+  if (!e) return 'خطأ غير معروف';
+  const m = e.message || String(e);
+  for (const k in MSG) if (m.includes(k)) return MSG[k];
+  return ERR[e.code] ? `${ERR[e.code]} (${m})` : m;
+}
+
+/* ---------- data helpers ---------- */
+export async function rpc(fn, args = {}) {
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw error;
+  return data;
+}
+export async function q(builder) {
+  const { data, error } = await builder;
+  if (error) throw error;
+  return data;
+}
+export async function run(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+  catch (e) { console.error(e); toast(errText(e), true); throw e; }
+}
+
+/* ---------- formatting ---------- */
+export const money = (v) => (v == null ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + CURRENCY);
+export const dt = (v) => (v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+export const d = (v) => (v ? new Date(v).toLocaleDateString('ar-EG', { dateStyle: 'medium' }) : '—');
+export const tm = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
+export const today = () => new Date().toISOString().slice(0, 10);
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- DOM helpers ---------- */
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+}
+export function toast(msg, err = false) {
+  const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg);
+  document.getElementById('toasts').append(t);
+  setTimeout(() => t.remove(), err ? 6000 : 3000);
+}
+export function badge(text, kind = '') { return h('span', { class: 'badge ' + kind }, text); }
+
+export function table(cols, rows, empty = 'لا توجد بيانات') {
+  if (!rows?.length) return h('div', { class: 'empty' }, empty);
+  return h('div', { class: 'tbl-wrap' }, h('table', {},
+    h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, c.t)))),
+    h('tbody', {}, rows.map((r) => h('tr', {}, cols.map((c) => h('td', {}, c.f ? c.f(r) : r[c.k] ?? '—')))))));
+}
+
+/* modal with a form. fields: [{k,t,type,options,req,full,value}] */
+export function modal(title, body, actions = []) {
+  const root = document.getElementById('modal-root');
+  const close = () => root.innerHTML = '';
+  const box = h('div', { class: 'modal' }, h('h3', {}, title), body,
+    h('div', { class: 'actions' }, ...actions.map((a) => h('button', { class: 'btn ' + (a.cls || ''), onclick: () => a.fn(close) }, a.t)),
+      h('button', { class: 'btn', onclick: close }, 'إغلاق')));
+  const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, box);
+  root.innerHTML = ''; root.append(bg);
+  return close;
+}
+export function field(f) {
+  let input;
+  if (f.type === 'select') {
+    input = h('select', { name: f.k }, (f.options || []).map((o) => {
+      const [v, l] = Array.isArray(o) ? o : [o, o];
+      return h('option', { value: v, selected: String(f.value ?? '') === String(v) }, l);
+    }));
+  } else if (f.type === 'textarea') input = h('textarea', { name: f.k }, f.value ?? '');
+  else if (f.type === 'checkbox') input = h('input', { type: 'checkbox', name: f.k, checked: !!f.value, style: 'width:auto' });
+  else input = h('input', { name: f.k, type: f.type || 'text', value: f.value ?? '', step: f.step, min: f.min, placeholder: f.ph || '' });
+  if (f.req) input.required = true;
+  return h('label', { class: 'f' + (f.full ? ' full' : '') }, f.t, input);
+}
+export function form(fields) { return h('form', { class: 'form', onsubmit: (e) => e.preventDefault() }, fields.map(field)); }
+export function formData(formEl) {
+  const o = {};
+  for (const el of formEl.elements) {
+    if (!el.name) continue;
+    o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim();
+  }
+  return o;
+}
+/* quick form modal: returns promise resolved with data after onSave succeeds */
+export function formModal(title, fields, onSave, saveText = 'حفظ') {
+  const f = form(fields);
+  modal(title, f, [{ t: saveText, cls: 'primary', fn: async (close) => {
+    if (!f.reportValidity()) return;
+    try { await onSave(formData(f)); close(); } catch (e) { toast(errText(e), true); }
+  } }]);
+}
+export function confirmReason(title, onOk, label = 'السبب') {
+  formModal(title, [{ k: 'reason', t: label, type: 'textarea', req: true, full: true }], (v) => onOk(v.reason), 'تأكيد');
+}
+
+/* ---------- lookups (cached per clinic) ---------- */
+const cache = {};
+export async function members(force = false) {
+  const key = 'm' + state.clinic.clinic_id;
+  if (!cache[key] || force) cache[key] = await rpc('clinicos_member_directory', { p_clinic: state.clinic.clinic_id }).catch(() => []);
+  return cache[key];
+}
+export async function doctors() {
+  return rpc('clinicos_list_appointment_doctors', { p_clinic: state.clinic.clinic_id, p_branch: state.branch.id }).catch(() => []);
+}
+export async function services() {
+  const rows = await q(sb.from('clinicos_services').select('id,name,price,duration_minutes,active').eq('clinic_id', state.clinic.clinic_id).order('name'));
+  const prices = await q(sb.from('clinicos_branch_service_prices').select('service_id,price').eq('branch_id', state.branch.id)).catch(() => []);
+  const pm = Object.fromEntries(prices.map((p) => [p.service_id, p.price]));
+  return rows.map((s) => ({ ...s, branch_price: pm[s.id] }));
+}
+export function clearCache() { for (const k in cache) delete cache[k]; }
+
+export const ROLE_AR = {
+  owner: 'المالك', deputy_owner: 'نائب المالك', medical_manager: 'المدير الطبي', branch_manager: 'مدير الفرع', manager: 'مدير',
+  doctor: 'طبيب', receptionist: 'استقبال', staff: 'موظف', accountant: 'محاسب', lab_technician: 'فني معمل', warehouse_manager: 'أمين مخزن',
+};
+export const STATUS_AR = {
+  scheduled: 'محجوز', confirmed: 'مؤكد', checked_in: 'وصل', in_progress: 'جاري الكشف', completed: 'تم', cancelled: 'ملغي', canceled: 'ملغي', no_show: 'لم يحضر', rescheduled: 'مؤجل',
+  draft: 'مسودة', issued: 'صادرة', part_paid: 'مدفوعة جزئيًا', paid: 'مدفوعة', void: 'ملغاة',
+  proposed: 'معروضة', accepted: 'مقبولة', planned: 'مخطط', done: 'تم',
+  submitted: 'مقدمة', approved: 'معتمدة', partially_approved: 'معتمدة جزئيًا', rejected: 'مرفوضة',
+  ordered: 'تم الطلب', partially_received: 'استلام جزئي', received: 'تم الاستلام',
+  present: 'حاضر', late: 'متأخر', absent: 'غائب', leave: 'إجازة', holiday: 'عطلة', half_day: 'نصف يوم', pending: 'قيد المراجعة',
+  queued: 'في الانتظار', sending: 'جاري الإرسال', sent: 'تم الإرسال', failed: 'فشل', recorded: 'مسجل',
+  active: 'نشط', suspended: 'موقوف', ended: 'منتهي', trial: 'تجريبي',
+};
+export const st = (s) => STATUS_AR[s] || s;
+export function statusBadge(s) {
+  const kind = ['completed', 'paid', 'done', 'approved', 'received', 'present', 'sent', 'active', 'accepted', 'confirmed'].includes(s) ? 'ok'
+    : ['cancelled', 'canceled', 'void', 'rejected', 'failed', 'absent', 'no_show'].includes(s) ? 'bad'
+    : ['part_paid', 'partially_received', 'partially_approved', 'late', 'pending', 'checked_in', 'in_progress', 'submitted'].includes(s) ? 'warn' : 'info';
+  return badge(st(s), kind);
+}

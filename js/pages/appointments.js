@@ -1,0 +1,111 @@
+import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st } from '../core.js';
+import { newPatient } from './patients.js';
+
+const NEXT = { scheduled: ['confirmed', 'checked_in', 'no_show'], confirmed: ['checked_in', 'no_show'], rescheduled: ['confirmed', 'checked_in'], checked_in: ['in_progress', 'completed'], in_progress: ['completed'] };
+const localInput = (dte) => { const z = new Date(dte.getTime() - dte.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
+
+export async function bookAppointment(patient, after, startAt) {
+  const [docs, svc] = await Promise.all([doctors(), services().catch(() => [])]);
+  let chosen = patient || null;
+  const pBox = h('div', { class: 'full' });
+  const pickPatient = () => {
+    if (chosen) { pBox.replaceChildren(h('div', { class: 'row' }, h('b', {}, chosen.full_name), h('span', { class: 'muted' }, chosen.phone || ''), !patient ? h('button', { class: 'btn sm', onclick: () => { chosen = null; pickPatient(); } }, 'تغيير') : null)); return; }
+    const inp = h('input', { placeholder: 'ابحث عن المريض بالاسم أو الموبايل…' });
+    const res = h('div', {});
+    let t; inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => {
+      const rows = await rpc('clinicos_search_patients', { p_clinic: state.clinic.clinic_id, p_query: inp.value.trim(), p_limit: 8 });
+      res.replaceChildren(...rows.map((r) => h('div', { class: 'row', style: 'padding:4px 0;cursor:pointer', onclick: () => { chosen = r; pickPatient(); } }, '• ', h('b', {}, r.full_name), h('span', { class: 'muted' }, r.phone || ''))));
+    }, 250); });
+    pBox.replaceChildren(h('label', { class: 'f' }, 'المريض', inp), res, h('button', { class: 'btn sm', onclick: () => newPatient((id) => { q(sb.from('patients').select('*').eq('id', id)).then((r) => { chosen = r[0]; bookAppointment(chosen, after, startAt); }); }) }, '＋ مريض جديد'));
+  };
+  pickPatient();
+  const start = startAt || (() => { const x = new Date(); x.setMinutes(x.getMinutes() < 30 ? 30 : 60, 0, 0); return x; })();
+  const f = form([
+    { k: 'starts_at', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(start) },
+    { k: 'minutes', t: 'المدة (دقيقة)', type: 'number', value: 30, min: 5 },
+    { k: 'doctor', t: 'الطبيب', type: 'select', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] },
+    { k: 'service', t: 'الخدمة', type: 'select', options: [['', '—'], ...svc.filter((s) => s.active).map((s) => [s.id, s.name])] },
+    { k: 'source', t: 'مصدر الحجز', type: 'select', options: [['phone', 'تليفون'], ['walk_in', 'حضور مباشر'], ['whatsapp', 'واتساب'], ['facebook', 'فيسبوك'], ['instagram', 'انستجرام'], ['website', 'الموقع'], ['referral', 'ترشيح'], ['other', 'أخرى']] },
+    { k: 'reason', t: 'سبب الزيارة' },
+    { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true },
+  ]);
+  f.prepend(pBox);
+  modal('حجز موعد', f, [{ t: 'حجز', cls: 'primary', fn: async (close) => {
+    if (!chosen) return toast('اختر المريض أولاً', true);
+    if (!f.reportValidity()) return;
+    const v = formData(f); const s = new Date(v.starts_at); const e = new Date(s.getTime() + (+v.minutes || 30) * 60000);
+    try {
+      await rpc('clinicos_book_appointment', { p_patient: chosen.id, p_starts_at: s.toISOString(), p_ends_at: e.toISOString(), p_doctor: v.doctor || null,
+        p_service: v.service || null, p_reason: v.reason || null, p_notes: v.notes || null, p_source: v.source });
+      close(); toast('تم الحجز' + (chosen.phone ? ' — سيتم إرسال تذكير للمريض' : '')); after && after();
+    } catch (er) { toast(errText(er), true); }
+  } }]);
+}
+
+export async function appointmentsPage({ params }) {
+  let day = params.date ? new Date(params.date) : new Date(); day.setHours(0, 0, 0, 0);
+  let doctorFilter = '';
+  const docs = await doctors();
+  const wrap = h('div', {});
+  const body = h('div', {});
+  const dateInp = h('input', { type: 'date', style: 'width:auto', value: day.toLocaleDateString('en-CA'), onchange: (e) => { day = new Date(e.target.value); day.setHours(0, 0, 0, 0); load(); } });
+  const shift = (n) => { day.setDate(day.getDate() + n); dateInp.value = day.toLocaleDateString('en-CA'); load(); };
+  const docSel = h('select', { style: 'width:auto', onchange: (e) => { doctorFilter = e.target.value; load(); } }, h('option', { value: '' }, 'كل الأطباء'), docs.map((x) => h('option', { value: x.doctor_id }, x.label)));
+  const docName = Object.fromEntries(docs.map((x) => [x.doctor_id, x.label]));
+
+  const load = async () => {
+    const end = new Date(day); end.setDate(end.getDate() + 1);
+    let qq = sb.from('clinicos_appointments').select('*, patients(full_name, phone, file_number), clinicos_services(name)').eq('branch_id', state.branch.id)
+      .gte('starts_at', day.toISOString()).lt('starts_at', end.toISOString()).order('starts_at');
+    if (doctorFilter) qq = qq.eq('doctor_id', doctorFilter);
+    const rows = await q(qq);
+    const grid = h('div', { class: 'day-grid' });
+    const H0 = 9, H1 = 23;
+    for (let hr = H0; hr < H1; hr++) {
+      const slotStart = new Date(day); slotStart.setHours(hr);
+      const slot = h('div', { class: 'slot', ondblclick: () => can('appointments.write') && bookAppointment(null, load, slotStart) });
+      grid.append(h('div', { class: 'h' }, `${hr % 12 || 12}:00 ${hr < 12 ? 'ص' : 'م'}`), slot);
+      for (const a of rows.filter((r) => new Date(r.starts_at).getHours() === hr)) {
+        const s = new Date(a.starts_at), e = new Date(a.ends_at);
+        const top = (s.getMinutes() / 60) * 56, height = Math.max(22, ((e - s) / 3600000) * 56 - 2);
+        slot.append(h('div', { class: 'appt ' + a.status, style: `top:${top}px;height:${height}px`, onclick: () => details(a) },
+          h('b', {}, tm(a.starts_at) + ' ' + (a.patients?.full_name || '')), ' · ', st(a.status), a.doctor_id ? ' · ' + (docName[a.doctor_id] || '') : '', a.reason ? ' · ' + a.reason : ''));
+      }
+    }
+    const outside = rows.filter((r) => { const x = new Date(r.starts_at).getHours(); return x < H0 || x >= H1; });
+    body.replaceChildren(
+      h('div', { class: 'muted', style: 'margin-bottom:8px' }, `${rows.filter((r) => !['cancelled', 'canceled'].includes(r.status)).length} موعد — اضغط مرتين على أي ساعة للحجز`),
+      grid, outside.length ? h('div', { class: 'card', style: 'margin-top:10px' }, h('h2', {}, 'مواعيد خارج ساعات العرض'), list(outside)) : null);
+  };
+  const list = (rows) => table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: '', f: (r) => h('button', { class: 'btn sm', onclick: () => details(r) }, 'فتح') }], rows);
+
+  const details = (a) => {
+    const actions = [];
+    if (can('appointments.write')) {
+      for (const s of NEXT[a.status] || []) actions.push({ t: st(s), cls: s === 'completed' ? 'primary' : '', fn: async (close) => {
+        try { await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: s, p_starts_at: null, p_ends_at: null, p_doctor_id: null }); close(); toast('تم التحديث'); load(); } catch (e) { toast(errText(e), true); }
+      } });
+      if (!['completed', 'cancelled', 'canceled'].includes(a.status)) {
+        actions.push({ t: 'تأجيل', fn: (close) => { close(); formModal('تأجيل الموعد', [{ k: 's', t: 'الموعد الجديد', type: 'datetime-local', req: true, value: localInput(new Date(a.starts_at)) }], async (v) => {
+          const s = new Date(v.s); const dur = new Date(a.ends_at) - new Date(a.starts_at);
+          await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: 'rescheduled', p_starts_at: s.toISOString(), p_ends_at: new Date(s.getTime() + dur).toISOString(), p_doctor_id: null });
+          toast('تم التأجيل'); load();
+        }); } });
+        actions.push({ t: 'إلغاء الموعد', cls: 'danger', fn: (close) => { close(); confirmReason('سبب الإلغاء', async (r) => { await rpc('clinicos_cancel_appointment', { p_appointment: a.id, p_reason: r }); toast('تم الإلغاء'); load(); }); } });
+      }
+    }
+    modal('موعد ' + (a.patients?.full_name || ''), h('div', {},
+      h('p', {}, '🕒 ', dt(a.starts_at), ' — ', tm(a.ends_at)), h('p', {}, 'الحالة: ', statusBadge(a.status)),
+      a.doctor_id ? h('p', {}, 'الطبيب: ', docName[a.doctor_id] || '') : null, a.clinicos_services ? h('p', {}, 'الخدمة: ', a.clinicos_services.name) : null,
+      a.reason ? h('p', {}, 'السبب: ', a.reason) : null, a.notes ? h('p', {}, 'ملاحظات: ', a.notes) : null, a.cancel_reason ? h('p', {}, 'سبب الإلغاء: ', a.cancel_reason) : null,
+      h('p', {}, h('a', { href: '#/patient/' + a.patient_id }, 'فتح ملف المريض ←'))), actions);
+  };
+
+  wrap.append(h('div', { class: 'card' }, h('div', { class: 'row' },
+    h('button', { class: 'btn', onclick: () => shift(-1) }, '→'), dateInp, h('button', { class: 'btn', onclick: () => shift(1) }, '←'),
+    h('button', { class: 'btn', onclick: () => { day = new Date(); day.setHours(0, 0, 0, 0); dateInp.value = day.toLocaleDateString('en-CA'); load(); } }, 'اليوم'),
+    docSel, h('span', { class: 'spacer' }),
+    can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(null, load) }, '＋ حجز موعد') : null), h('div', { style: 'margin-top:12px' }, body)));
+  await load();
+  return wrap;
+}
