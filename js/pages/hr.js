@@ -3,12 +3,12 @@ import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
   const tabs = [['me', 'حضوري وإجازاتي', can('attendance.record')], ['emp', 'الموظفين', can('hr.read')], ['att', 'الحضور', can('attendance.manage')],
-    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')]].filter((t) => t[2]);
+    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')]].filter((t) => t[2]);
   let tab = tabs[0][0];
   const bar = h('div', { class: 'tabs' }), body = h('div', {});
   const draw = async () => {
     bar.replaceChildren(...tabs.map(([k, t]) => h('button', { class: k === tab ? 'active' : '', onclick: () => { tab = k; draw(); } }, t)));
-    try { body.replaceChildren(await ({ me, emp, att, leave, payroll })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
+    try { body.replaceChildren(await ({ me, emp, att, leave, payroll, comm })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
   const emps = () => q(sb.from('clinicos_employees').select('*').eq('clinic_id', c).order('full_name'));
 
@@ -112,6 +112,43 @@ export async function hrPage() {
             async (v) => { await q(sb.from('clinicos_payslips').update({ bonus: +v.bonus || 0, deductions: +v.ded || 0 }).eq('id', s.id)); draw(); }) }, 'تعديل') : '' }], ss)));
     }
     return wrap;
+  }
+  async function comm() {
+    const [mem, comps, earns] = await Promise.all([members(), q(sb.from('clinicos_compensation').select('*').eq('clinic_id', c)),
+      q(sb.from('clinicos_doctor_earnings').select('*, clinicos_invoice_items(description, quantity, unit_price)').eq('clinic_id', c).order('recorded_at', { ascending: false }).limit(300))]);
+    const docs = mem.filter((m) => ['doctor', 'medical_manager', 'deputy_owner'].includes(m.role) && m.active);
+    const name = (u) => { const m = mem.find((x) => x.user_id === u); return m ? (m.full_name || m.email) : '—'; };
+    const MODEL = { percent: 'نسبة', fixed: 'مبلغ ثابت', mixed: 'نسبة + ثابت' };
+    const isOwner = state.clinic.role === 'owner';
+    const setComp = (u) => { const cur = comps.find((x) => x.user_id === u && x.branch_id === b) || {};
+      formModal('عمولة ' + name(u) + ' في ' + state.branch.name, [{ k: 'model', t: 'طريقة الحساب', type: 'select', value: cur.model || 'percent', options: Object.entries(MODEL) },
+        { k: 'pct', t: 'النسبة % من قيمة الخدمة', type: 'number', value: cur.percentage ?? 30, step: 'any' }, { k: 'fixed', t: 'مبلغ ثابت لكل خدمة', type: 'number', value: cur.fixed_amount ?? 0, step: 'any' }],
+        async (v) => { await rpc('clinicos_set_compensation', { p_clinic: c, p_branch: b, p_user: u, p_model: v.model, p_percentage: +v.pct || 0, p_fixed: +v.fixed || 0 }); toast('تم الحفظ'); draw(); }); };
+    const unpaid = {}; earns.filter((e) => !e.paid_at).forEach((e) => { unpaid[e.doctor_id] = (unpaid[e.doctor_id] || 0) + +e.amount; });
+    const record = async () => {
+      const done = new Set(earns.map((e) => e.invoice_item_id));
+      const invs = await q(sb.from('clinicos_invoices').select('id, number, patients(full_name)').eq('branch_id', b).eq('status', 'paid').order('issued_at', { ascending: false }).limit(100));
+      const items = invs.length ? await q(sb.from('clinicos_invoice_items').select('*').in('invoice_id', invs.map((i) => i.id)).not('service_id', 'is', null)) : [];
+      const open = items.filter((i) => !done.has(i.id));
+      if (!open.length) return toast('لا توجد خدمات مدفوعة بدون عمولة في هذا الفرع', true);
+      const label = (i) => { const inv = invs.find((x) => x.id === i.invoice_id); return `${inv.number} — ${inv.patients?.full_name || ''} — ${i.description} (${money(i.quantity * i.unit_price)})`; };
+      formModal('تسجيل عمولة طبيب', [{ k: 'item', t: 'الخدمة المدفوعة', type: 'select', req: true, full: true, options: open.map((i) => [i.id, label(i)]) },
+        { k: 'doc', t: 'الطبيب المنفذ', type: 'select', req: true, full: true, options: docs.map((m) => [m.user_id, m.full_name || m.email]) }],
+        async (v) => { const amt = await rpc('clinicos_record_doctor_earning', { p_invoice_item: v.item, p_doctor: v.doc }); toast('تم تسجيل عمولة ' + money(amt)); draw(); });
+    };
+    return h('div', {},
+      h('h3', {}, 'نظام العمولة لكل طبيب (فرع ' + state.branch.name + ')'),
+      table([{ t: 'الطبيب', f: (m) => m.full_name || m.email }, { t: 'الطريقة', f: (m) => MODEL[comps.find((x) => x.user_id === m.user_id && x.branch_id === b)?.model] || 'غير محدد' },
+        { t: 'النسبة', f: (m) => { const x = comps.find((y) => y.user_id === m.user_id && y.branch_id === b); return x ? x.percentage + '%' : '—'; } },
+        { t: 'ثابت', f: (m) => money(comps.find((y) => y.user_id === m.user_id && y.branch_id === b)?.fixed_amount) },
+        { t: 'مستحق غير مصروف', f: (m) => h('b', {}, money(unpaid[m.user_id] || 0)) },
+        { t: '', f: (m) => isOwner ? h('button', { class: 'btn sm', onclick: () => setComp(m.user_id) }, 'ضبط') : '' }], docs, 'لا يوجد أطباء — أضفهم من المستخدمين والصلاحيات'),
+      h('div', { class: 'row', style: 'margin:14px 0 6px' }, h('h3', { style: 'margin:0' }, 'سجل العمولات'), h('span', { class: 'spacer' }), isOwner ? h('button', { class: 'btn primary', onclick: record }, '＋ تسجيل عمولة عن خدمة مدفوعة') : null),
+      table([{ t: 'التاريخ', f: (e) => d(e.recorded_at) }, { t: 'الطبيب', f: (e) => name(e.doctor_id) }, { t: 'الخدمة', f: (e) => e.clinicos_invoice_items?.description },
+        { t: 'أساس الحساب', f: (e) => money(e.basis) }, { t: 'العمولة', f: (e) => h('b', {}, money(e.amount)) },
+        { t: 'الصرف', f: (e) => e.paid_at ? statusBadge('paid') : isOwner ? h('button', { class: 'btn sm', onclick: () => formModal('صرف العمولة', [{ k: 'ref', t: 'مرجع الصرف (إيصال/تحويل)', req: true }],
+          async (v) => { await rpc('clinicos_record_doctor_earning_paid', { p_invoice_item: e.invoice_item_id, p_reference: v.ref }); toast('تم'); draw(); }) }, 'صرف') : statusBadge('pending') }], earns, 'لا توجد عمولات مسجلة'),
+      h('p', { class: 'muted' }, 'العمولة تُسجل فقط لخدمة في فاتورة مدفوعة بالكامل، ومحسوبة تلقائيًا من نظام عمولة الطبيب.'));
   }
   await draw();
   return h('div', { class: 'card' }, bar, body);

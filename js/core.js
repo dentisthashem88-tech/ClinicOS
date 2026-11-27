@@ -178,3 +178,12 @@ export function statusBadge(s) {
     : ['part_paid', 'partially_received', 'partially_approved', 'late', 'pending', 'checked_in', 'in_progress', 'submitted'].includes(s) ? 'warn' : 'info';
   return badge(st(s), kind);
 }
+
+export function changePasswordModal() {
+  formModal('تغيير كلمة المرور', [{ k: 'p1', t: 'كلمة المرور الجديدة (8 أحرف على الأقل)', type: 'password', req: true, full: true }, { k: 'p2', t: 'تأكيد كلمة المرور', type: 'password', req: true, full: true }], async (v) => {
+    if (v.p1.length < 8) throw new Error('كلمة المرور قصيرة');
+    if (v.p1 !== v.p2) throw new Error('كلمتا المرور غير متطابقتين');
+    const { error } = await sb.auth.updateUser({ password: v.p1 }); if (error) throw error;
+    toast('تم تغيير كلمة المرور');
+  });
+}

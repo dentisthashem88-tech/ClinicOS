@@ -1,4 +1,4 @@
-import { sb, state, can, h, rpc, toast, errText, clearCache, ROLE_AR, writable, d } from './core.js';
+import { sb, state, can, h, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientPage } from './pages/patients.js';
@@ -82,6 +82,7 @@ function layout(route, content) {
   const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'brand' }, state.clinic.product?.name || 'ClinicOS', h('small', {}, state.clinic.clinic_name)), nav,
     state.platformRole ? h('a', { href: 'admin.html', style: 'color:#fde68a;padding:8px 10px;display:block;margin-top:12px' }, '🌐 لوحة إدارة المنصة') : null,
     h('div', { class: 'sep', style: 'margin-top:20px' }, state.user.email),
+    h('a', { href: '#', style: 'color:#d7efec;padding:8px 10px;display:block', onclick: (e) => { e.preventDefault(); changePasswordModal(); } }, '🔑 تغيير كلمة المرور'),
     h('a', { href: '#', style: 'color:#ffb4a0;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.hash = ''; location.reload(); } }, '⎋ تسجيل الخروج'));
 
   const clinicSel = state.contexts.length > 1 ? h('select', { style: 'width:auto', onchange: (e) => { localStorage.setItem('clinic', e.target.value); localStorage.removeItem('branch'); location.reload(); } },

@@ -61,6 +61,7 @@ export async function patientPage({ id, params }) {
     ['visits', 'الزيارات والكشف', mod('clinical_notes') && (can('clinical.read') || can('clinical.write')), visitsTab],
     ['appts', 'المواعيد', mod('appointments') && can('appointments.read'), apptsTab],
     ['bills', 'الفواتير', mod('billing') && can('billing.read'), billsTab],
+    ['files', 'الأشعة والملفات', mod('patients') && can('patients.read'), filesTab],
     ['coverage', 'التأمين والنقابة', mod('insurance') && (can('insurance.manage') || can('billing.read')), coverageTab],
   ].filter((t) => t[2]);
   let cur = params.tab && tabs.find((t) => t[0] === params.tab) ? params.tab : 'info';
@@ -297,5 +298,57 @@ async function coverageTab(p, redraw) {
   } }, '＋ ربط بتعاقد'));
   wrap.append(table([{ t: 'الجهة', f: (r) => r.clinicos_payer_contracts?.clinicos_payers?.name }, { t: 'التغطية', f: (r) => r.clinicos_payer_contracts?.default_coverage_percent + '%' },
     { t: 'رقم العضوية', k: 'member_number' }, { t: 'ساري حتى', f: (r) => d(r.valid_to) }, { t: 'الحالة', f: (r) => badge(r.active ? 'نشط' : 'موقوف', r.active ? 'ok' : 'bad') }], covs, 'لا توجد تغطية تأمينية'));
+  return wrap;
+}
+
+/* ---------- X-rays, photos and documents (private storage, signed links) ---------- */
+const MIME = { 'application/pdf': 'PDF', 'image/jpeg': 'صورة', 'image/png': 'صورة', 'image/webp': 'صورة', 'application/dicom': 'DICOM' };
+async function filesTab(p, redraw) {
+  const rows = await q(sb.from('clinicos_patient_files').select('*').eq('patient_id', p.id).eq('state', 'ready').order('created_at', { ascending: false }));
+  const wrap = h('div', {});
+  const input = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,application/pdf,.dcm', style: 'display:none', onchange: async (e) => {
+    const files = [...e.target.files]; if (!files.length) return;
+    for (const f of files) {
+      const mime = f.type || (f.name.toLowerCase().endsWith('.dcm') ? 'application/dicom' : '');
+      if (!MIME[mime]) { toast('نوع غير مدعوم: ' + f.name, true); continue; }
+      if (f.size > 50 * 1024 * 1024) { toast('الملف أكبر من 50 ميجا: ' + f.name, true); continue; }
+      try {
+        toast('جارِ رفع ' + f.name + '…');
+        const row = await rpc('clinicos_begin_patient_file', { p_clinic: p.clinic_id, p_branch: p.branch_id, p_patient: p.id, p_category: 'patient', p_name: f.name.slice(0, 180), p_mime: mime, p_size: f.size, p_order: null });
+        const { error } = await sb.storage.from('clinicos-patient-files').upload(row.object_path, f, { contentType: mime, upsert: false });
+        if (error) throw error;
+        await rpc('clinicos_finalize_patient_file', { p_file: row.id });
+        toast('تم رفع ' + f.name);
+      } catch (er) { toast(errText(er), true); }
+    }
+    redraw();
+  } });
+  const open = async (r) => {
+    const { data, error } = await sb.storage.from('clinicos-patient-files').createSignedUrl(r.object_path, 300);
+    if (error) return toast(errText(error), true);
+    if (r.mime_type.startsWith('image/')) modal(r.file_name, h('img', { src: data.signedUrl, style: 'max-width:100%;border-radius:8px' }), [{ t: '⬇️ تنزيل', fn: () => window.open(data.signedUrl) }]);
+    else window.open(data.signedUrl, '_blank');
+  };
+  const del = async (r) => {
+    try {
+      const { error } = await sb.storage.from('clinicos-patient-files').remove([r.object_path]); if (error) throw error;
+      await rpc('clinicos_close_patient_file', { p_file: r.id }); toast('تم الحذف'); redraw();
+    } catch (er) { toast(errText(er), true); }
+  };
+  if (can('patients.write')) wrap.append(input, h('button', { class: 'btn primary', onclick: () => input.click() }, '📤 رفع أشعة / صور / ملفات'),
+    h('span', { class: 'muted', style: 'margin-inline-start:8px' }, 'صور JPG/PNG أو PDF أو DICOM حتى 50 ميجا — الملفات خاصة ولا تفتح إلا لمن له صلاحية'));
+  const imgs = rows.filter((r) => r.mime_type.startsWith('image/'));
+  const grid = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px' });
+  wrap.append(grid);
+  for (const r of imgs) {
+    const card = h('div', { class: 'card', style: 'padding:6px;margin:0;cursor:pointer', onclick: () => open(r) }, h('div', { style: 'height:110px;background:#eef1f4;border-radius:8px;display:grid;place-items:center;overflow:hidden' }, '🦷'),
+      h('div', { style: 'font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, r.file_name), h('div', { class: 'muted', style: 'font-size:11px' }, d(r.created_at)));
+    grid.append(card);
+    sb.storage.from('clinicos-patient-files').createSignedUrl(r.object_path, 600).then(({ data }) => { if (data) card.firstChild.replaceChildren(h('img', { src: data.signedUrl, style: 'width:100%;height:100%;object-fit:cover' })); });
+  }
+  const others = rows.filter((r) => !r.mime_type.startsWith('image/'));
+  wrap.append(h('div', { style: 'margin-top:12px' }, table([{ t: 'الملف', f: (r) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); open(r); } }, r.file_name) },
+    { t: 'النوع', f: (r) => MIME[r.mime_type] || r.mime_type }, { t: 'الحجم', f: (r) => (r.size_bytes / 1048576).toFixed(1) + ' MB' }, { t: 'التاريخ', f: (r) => dt(r.created_at) },
+    { t: '', f: (r) => can('patients.write') ? h('button', { class: 'btn sm danger', onclick: () => del(r) }, 'حذف') : '' }], rows, 'لا توجد ملفات — ارفع أول أشعة للمريض')));
   return wrap;
 }
