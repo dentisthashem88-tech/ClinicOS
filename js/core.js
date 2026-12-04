@@ -208,7 +208,7 @@ export async function printDoc(title, bodyHtml) {
   header img{max-height:80px;max-width:160px}header h1{margin:0;color:#0f766e;font-size:24px}header p{margin:2px 0;color:#555;font-size:13px}
   table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:right}th{background:#f3f6f8}
   footer{margin-top:40px;font-size:12px;color:#888;border-top:1px solid #ddd;padding-top:8px}pre{font-family:inherit;font-size:17px;white-space:pre-wrap}</style></head><body>
-  <header>${s.logo_data ? `<img src="${s.logo_data}">` : ''}<div><h1>${esc(s.display_name || state.clinic.clinic_name)}</h1>${s.phone ? `<p>☎ ${esc(s.phone)}</p>` : ''}${s.address ? `<p>${esc(s.address)}</p>` : ''}</div></header>
+  <header>${s.logo_data ? `<img src="${esc(s.logo_data)}">` : ''}<div><h1>${esc(s.display_name || state.clinic.clinic_name)}</h1>${s.phone ? `<p>☎ ${esc(s.phone)}</p>` : ''}${s.address ? `<p>${esc(s.address)}</p>` : ''}</div></header>
   ${bodyHtml}<footer>${esc(state.branch?.name || '')} — طُبع في ${new Date().toLocaleString('ar-EG')}</footer></body></html>`);
   w.document.close(); setTimeout(() => w.print(), 400);
 }
