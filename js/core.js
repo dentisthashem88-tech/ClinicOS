@@ -207,8 +207,12 @@ export function exportBtn(label, fn) { return h('button', { class: 'btn', onclic
 
 /* ---------- printable documents with the clinic letterhead (logo, name, phone, address) ---------- */
 export async function printDoc(title, bodyHtml) {
-  const s = (await q(sb.from('clinicos_clinic_settings').select('display_name,phone,address,logo_data').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
+  // open the window synchronously (inside the tap) — iPhone Safari blocks windows opened after an await
   const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة', true); return; }
+  w.document.write('<html dir="rtl"><body style="font-family:Tahoma,sans-serif;padding:40px;color:#555">جارِ تجهيز الطباعة…</body></html>');
+  const s = (await q(sb.from('clinicos_clinic_settings').select('display_name,phone,address,logo_data').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
+  w.document.open();
   w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
   body{font-family:Cairo,Arial,sans-serif;padding:28px;color:#1f2933}header{display:flex;align-items:center;gap:16px;border-bottom:3px solid #0f766e;padding-bottom:12px;margin-bottom:18px}
   header img{max-height:80px;max-width:160px}header h1{margin:0;color:#0f766e;font-size:24px}header p{margin:2px 0;color:#555;font-size:13px}
