@@ -1,4 +1,4 @@
-import { sb, state, h, q, rpc, run, toast, table, formModal, modal, members, ROLE_AR, badge, statusBadge, d, errText } from '../core.js';
+import { sb, state, h, q, rpc, run, toast, table, formModal, modal, members, ROLE_AR, badge, statusBadge, d, errText , sendInviteModal } from '../core.js';
 import { sha256 } from './auth.js';
 
 const ASSIGNABLE = ['deputy_owner', 'medical_manager', 'branch_manager', 'doctor', 'receptionist', 'accountant', 'lab_technician', 'warehouse_manager', 'manager', 'staff'];
@@ -27,7 +27,8 @@ export async function staffPage() {
       h('p', { class: 'muted' }, 'أرسل الكود أو الرابط لأي طبيب أو موظف عندك. يعمل حسابًا ويكتب الكود، فيصلك طلبه هنا لتوافق وتحدد دوره وفروعه. لا أحد يدخل عيادتك بدون موافقتك.'),
       h('div', { class: 'row' }, h('span', { style: 'font-size:26px;font-weight:700;letter-spacing:3px;direction:ltr;background:#e6f6f4;padding:4px 16px;border-radius:10px' }, joinCode || '—'),
         h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(joinLink).then(() => toast('تم نسخ رابط الانضمام')) }, '📋 نسخ الرابط'),
-        h('button', { class: 'btn', onclick: () => window.open('https://wa.me/?text=' + encodeURIComponent('للانضمام إلى ' + state.clinic.clinic_name + ' على ClinicOS:\n1) افتح الرابط واعمل حساب: ' + joinLink + '\n2) كود العيادة: ' + joinCode)) }, '💬 واتساب'),
+        h('button', { class: 'btn primary', onclick: () => sendInviteModal({ title: 'إرسال كود الانضمام لموظف', subject: 'دعوة للانضمام إلى ' + state.clinic.clinic_name + ' على ClinicOS',
+          message: 'مرحبًا 👋\nأدعوك للانضمام إلى ' + state.clinic.clinic_name + ' على برنامج ClinicOS.\n1) افتح الرابط واعمل حسابك: ' + joinLink + '\n2) كود العيادة: ' + joinCode + '\nبعد التسجيل سأوافق على طلبك وأحدد صلاحياتك.' }) }, '📨 إرسال دعوة (واتساب / إيميل)'),
         h('button', { class: 'btn danger', onclick: () => run(async () => { await rpc('clinicos_rotate_join_code', { p_clinic: c }); draw(); }, 'تم تغيير الكود — الكود القديم لم يعد يعمل') }, '🔄 تغيير الكود')),
       joinReqs.length ? h('div', { style: 'margin-top:14px' }, h('h3', {}, '⏳ طلبات انضمام جديدة (' + joinReqs.length + ')'),
         table([{ t: 'الاسم', k: 'full_name' }, { t: 'الوظيفة', f: (r) => r.job_title || '—' }, { t: 'الموبايل', f: (r) => r.phone || '—' }, { t: 'التاريخ', f: (r) => d(r.created_at) },
@@ -70,10 +71,9 @@ export async function staffPage() {
           await rpc('clinicos_create_invitation', { p_clinic: c, p_email: v.email, p_role: v.role, p_token_hash: await sha256(token) });
           const link = location.origin + location.pathname + '#/invite?token=' + token;
           draw();
-          return () => modal('تم إنشاء الدعوة', h('div', {}, h('p', {}, 'أرسل هذا الرابط للمستخدم (يظهر مرة واحدة فقط). يسجل حسابًا بنفس البريد ثم يفتح الرابط:'),
-            h('input', { value: link, onclick: (e) => e.target.select() }), h('p', { class: 'muted' }, 'أو يكتب الكود: ' + token)),
-            [{ t: '📋 نسخ', fn: () => navigator.clipboard.writeText(link).then(() => toast('تم النسخ')) },
-             { t: '💬 إرسال واتساب', fn: () => window.open('https://wa.me/?text=' + encodeURIComponent('دعوة للانضمام لنظام ' + state.clinic.clinic_name + ': ' + link)) }]);
+          return () => sendInviteModal({ title: 'تم إنشاء الدعوة — أرسلها الآن (تظهر مرة واحدة فقط)', email: v.email,
+            subject: 'دعوة للانضمام إلى ' + state.clinic.clinic_name + ' على ClinicOS',
+            message: 'مرحبًا 👋\nتمت دعوتك للانضمام إلى ' + state.clinic.clinic_name + ' على برنامج ClinicOS بدور: ' + (ROLE_AR[v.role] || v.role) + '.\n1) اعمل حسابًا بهذا البريد: ' + v.email + '\n2) ثم افتح رابط الدعوة: ' + link });
         }) }, '＋ دعوة مستخدم')),
         table([{ t: 'البريد', k: 'email' }, { t: 'الاسم', f: (r) => r.full_name || '—' }, { t: 'الدور', f: (r) => badge(ROLE_AR[r.role] || r.role, r.role === 'owner' ? 'info' : '') },
           { t: 'الفروع', f: (r) => r.role === 'owner' || r.role === 'deputy_owner' ? 'الكل' : branches.filter((b) => r.branches?.includes(b.id)).map((b) => b.name).join('، ') || '—' },
