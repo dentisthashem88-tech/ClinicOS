@@ -1,5 +1,6 @@
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members } from '../core.js';
 import { setTitle, go } from '../app.js';
+import { consentFormHtml } from '../legal.js';
 import { bookAppointment } from './appointments.js';
 
 export const PATIENT_FIELDS = (p = {}) => [
@@ -15,7 +16,7 @@ export const PATIENT_FIELDS = (p = {}) => [
   { k: 'emergency_contact_phone', t: 'رقم الطوارئ', type: 'tel', value: p.emergency_contact_phone },
   { k: 'address', t: 'العنوان', full: true, value: p.address },
   { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true, value: p.notes },
-  { k: 'whatsapp_opt_in', t: 'يوافق على رسائل واتساب', type: 'checkbox', value: p.whatsapp_opt_in ?? true },
+  { k: 'whatsapp_opt_in', t: 'يوافق على رسائل تذكير المواعيد (واتساب/SMS)', type: 'checkbox', value: p.whatsapp_opt_in ?? false },
 ];
 const age = (dob) => dob ? Math.floor((Date.now() - new Date(dob)) / 31557600000) : null;
 
@@ -45,8 +46,16 @@ export async function patientsPage() {
   return wrap;
 }
 
+const CONSENT_AR = { paper: 'إقرار ورقي موقّع', verbal: 'موافقة شفهية موثقة', online: 'موافقة إلكترونية (حجز أونلاين)' };
+const CONSENT_FIELD = { k: 'consent_method', t: '✅ موافقة المريض على حفظ بياناته الطبية', type: 'select', req: true, full: true,
+  options: [['', '— اختر —'], ['paper', CONSENT_AR.paper], ['verbal', CONSENT_AR.verbal]] };
+export const printConsent = (p = {}) => printDoc('إقرار موافقة ' + (p.full_name || ''), consentFormHtml(p));
+
 export function newPatient(after) {
-  formModal('مريض جديد', PATIENT_FIELDS(), async (v) => {
+  const fields = [...PATIENT_FIELDS(), CONSENT_FIELD,
+    { full: true, node: h('div', { class: 'muted', style: 'font-size:13px' }, 'وفقًا لقانون حماية البيانات، لا يُفتح ملف المريض إلا بعد موافقته. ',
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); printConsent(); } }, '🖨️ اطبع نموذج الإقرار'), ' ليوقّعه المريض، أو اختر «موافقة شفهية» إذا وافق شفهيًا أمامك.') }];
+  formModal('مريض جديد', fields, async (v) => {
     const id = await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: state.branch.id, p_data: v });
     toast('تم تسجيل المريض');
     if (after) after(id); else go('patient/' + id);
@@ -78,7 +87,8 @@ export async function patientPage({ id, params }) {
     try { body.replaceChildren(await tabs.find((t) => t[0] === cur)[3](p, draw)); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
   const header = h('div', { class: 'card' }, h('div', { class: 'row' },
-    h('div', {}, h('b', { style: 'font-size:18px' }, p.full_name), ' ', badge('ملف ' + p.file_number, 'info'),
+    h('div', {}, h('b', { style: 'font-size:18px' }, p.full_name), ' ', badge('ملف ' + p.file_number, 'info'), ' ',
+      p.consent_withdrawn_at ? badge('⛔ سحب الموافقة', 'bad') : p.consent_at ? badge('✅ موافقة مسجلة', 'ok') : badge('⚠️ بدون موافقة مسجلة', 'warn'),
       h('div', { class: 'muted' }, [p.phone, p.gender === 'male' ? 'ذكر' : p.gender === 'female' ? 'أنثى' : null, age(p.date_of_birth) != null ? age(p.date_of_birth) + ' سنة' : null].filter(Boolean).join(' · '))),
     h('span', { class: 'spacer' }),
     can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(p, () => { cur = 'appts'; draw(); }) }, '📅 حجز موعد') : null,
@@ -87,12 +97,42 @@ export async function patientPage({ id, params }) {
   return h('div', {}, header, h('div', { class: 'card' }, bar, body));
 }
 
+async function consentCard(p) {
+  const log = await q(sb.from('clinicos_patient_consents').select('*').eq('patient_id', p.id).order('recorded_at', { ascending: false })).catch(() => []);
+  const ppl = await members().catch(() => []);
+  const who = (id) => { const m = ppl.find((x) => x.user_id === id); return m ? (m.full_name || m.email) : (id ? '—' : 'المريض (أونلاين)'); };
+  const status = p.consent_withdrawn_at ? h('span', { style: 'color:#b42318' }, '⛔ سحب المريض موافقته بتاريخ ' + d(p.consent_withdrawn_at) + ' — لا ترسل له رسائل، واحتفظ بالسجل الطبي للمدة القانونية فقط.')
+    : p.consent_at ? h('span', { style: 'color:#0f766e' }, '✅ موافقة مسجلة: ' + (CONSENT_AR[p.consent_method] || '') + ' — ' + d(p.consent_at))
+    : h('span', { style: 'color:#b54708' }, '⚠️ لا توجد موافقة مسجلة لهذا المريض (ملف قديم). سجّل موافقته في أول زيارة.');
+  const record = () => formModal('تسجيل موافقة المريض', [{ ...CONSENT_FIELD, options: [['', '— اختر —'], ['paper', CONSENT_AR.paper], ['verbal', CONSENT_AR.verbal]] },
+    { k: 'note', t: 'ملاحظة (اختياري)', full: true }], async (v) => {
+    await rpc('clinicos_patient_consent', { p_patient: p.id, p_action: 'given', p_method: v.consent_method, p_note: v.note || null }); toast('تم تسجيل الموافقة'); location.reload();
+  }, 'تسجيل');
+  const withdraw = () => confirmReason('سحب موافقة المريض', async (note) => {
+    await rpc('clinicos_patient_consent', { p_patient: p.id, p_action: 'withdrawn', p_method: null, p_note: note }); toast('تم تسجيل سحب الموافقة'); location.reload();
+  }, 'سبب / تفاصيل طلب المريض');
+  return h('div', { class: 'card', style: 'margin-top:16px;background:#fafbfc' },
+    h('div', { class: 'row' }, h('b', {}, '🔐 موافقة المريض على حفظ بياناته'), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn sm', onclick: () => printConsent(p) }, '🖨️ طباعة الإقرار'),
+      can('patients.write') ? h('button', { class: 'btn sm primary', onclick: record }, p.consent_at && !p.consent_withdrawn_at ? 'تجديد الموافقة' : 'تسجيل موافقة') : null,
+      can('patients.write') && p.consent_at && !p.consent_withdrawn_at ? h('button', { class: 'btn sm danger', onclick: withdraw }, 'سحب الموافقة') : null),
+    h('p', {}, status),
+    log.length ? table([
+      { t: 'الإجراء', f: (r) => r.action === 'given' ? 'موافقة' : 'سحب' },
+      { t: 'الطريقة', f: (r) => CONSENT_AR[r.method] || '—' },
+      { t: 'بواسطة', f: (r) => who(r.recorded_by) },
+      { t: 'التاريخ', f: (r) => dt(r.recorded_at) },
+      { t: 'ملاحظة', f: (r) => r.note || '—' },
+      { t: 'إصدار النص', k: 'version' },
+    ], log) : null);
+}
+
 async function infoTab(p) {
   const rows = PATIENT_FIELDS(p).filter((f) => f.type !== 'checkbox').map((f) => {
     let v = p[f.k]; if (f.k === 'gender') v = v === 'male' ? 'ذكر' : v === 'female' ? 'أنثى' : null; if (f.k === 'date_of_birth' && v) v = d(v) + ` (${age(p.date_of_birth)} سنة)`;
     return h('div', {}, h('div', { class: 'muted', style: 'font-size:13px' }, f.t), h('div', {}, v || '—'));
   });
-  return h('div', {}, h('div', { class: 'grid g3' }, rows),
+  return h('div', {}, h('div', { class: 'grid g3' }, rows), await consentCard(p),
     can('patients.write') ? h('button', { class: 'btn', style: 'margin-top:16px', onclick: () => formModal('تعديل بيانات المريض', PATIENT_FIELDS(p), async (v) => {
       await rpc('clinicos_save_patient', { p_patient: p.id, p_clinic: null, p_branch: null, p_data: v }); toast('تم الحفظ'); location.reload();
     }) }, '✏️ تعديل البيانات') : null);

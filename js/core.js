@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from './legal.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js';
 
@@ -23,6 +24,9 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'patient consent required': 'لازم تسجيل موافقة المريض على حفظ بياناته قبل فتح الملف',
+  'consent method required': 'اختر طريقة الموافقة',
+  'terms not accepted': 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية أولًا',
   'cancellation reason required': 'يجب كتابة سبب الإلغاء',
   'doctor already has an overlapping appointment': 'الطبيب لديه موعد آخر في نفس الوقت',
   'insufficient stock': 'الكمية غير متوفرة في المخزن',
@@ -106,6 +110,7 @@ export function modal(title, body, actions = []) {
   return close;
 }
 export function field(f) {
+  if (f.node) return h('div', { class: 'f' + (f.full ? ' full' : '') }, f.node);
   let input;
   if (f.type === 'select') {
     input = h('select', { name: f.k }, (f.options || []).map((o) => {
@@ -208,7 +213,33 @@ export async function printDoc(title, bodyHtml) {
   header img{max-height:80px;max-width:160px}header h1{margin:0;color:#0f766e;font-size:24px}header p{margin:2px 0;color:#555;font-size:13px}
   table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:right}th{background:#f3f6f8}
   footer{margin-top:40px;font-size:12px;color:#888;border-top:1px solid #ddd;padding-top:8px}pre{font-family:inherit;font-size:17px;white-space:pre-wrap}</style></head><body>
-  <header>${s.logo_data ? `<img src="${s.logo_data}">` : ''}<div><h1>${esc(s.display_name || state.clinic.clinic_name)}</h1>${s.phone ? `<p>☎ ${esc(s.phone)}</p>` : ''}${s.address ? `<p>${esc(s.address)}</p>` : ''}</div></header>
+  <header>${s.logo_data ? `<img src="${esc(s.logo_data)}">` : ''}<div><h1>${esc(s.display_name || state.clinic.clinic_name)}</h1>${s.phone ? `<p>☎ ${esc(s.phone)}</p>` : ''}${s.address ? `<p>${esc(s.address)}</p>` : ''}</div></header>
   ${bodyHtml}<footer>${esc(state.branch?.name || '')} — طُبع في ${new Date().toLocaleString('ar-EG')}</footer></body></html>`);
   w.document.close(); setTimeout(() => w.print(), 400);
+}
+
+/* ---------- legal acceptance gate ---------- */
+/** Resolves once the signed-in user has accepted the current terms + privacy policy. */
+export async function ensureLegal(app) {
+  if (state.legalOk) return;
+  if (await rpc('clinicos_has_accepted_legal').catch(() => true)) { state.legalOk = true; return; }
+  if (localStorage.getItem('legal_agreed') === LEGAL_VERSION) {
+    await rpc('clinicos_accept_legal', { p_user_agent: navigator.userAgent }); localStorage.removeItem('legal_agreed'); state.legalOk = true; return;
+  }
+  await new Promise((resolve) => {
+    const chk = h('input', { type: 'checkbox', style: 'width:auto;margin-top:5px' });
+    const btn = h('button', { class: 'btn primary', style: 'width:100%;justify-content:center;margin-top:16px', disabled: true, onclick: async () => {
+      btn.disabled = true;
+      try { await rpc('clinicos_accept_legal', { p_user_agent: navigator.userAgent }); state.legalOk = true; resolve(); }
+      catch (e) { toast(errText(e), true); btn.disabled = false; }
+    } }, 'موافقة ومتابعة');
+    chk.addEventListener('change', () => { btn.disabled = !chk.checked; });
+    app.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'box' },
+      h('h1', {}, '📜 شروط الاستخدام والخصوصية'),
+      h('p', {}, 'قبل المتابعة، يرجى مراجعة الشروط وسياسة الخصوصية. ClinicOS يحفظ بيانات صحية حساسة، لذلك نحتاج موافقتك الصريحة على كيفية التعامل معها.'),
+      h('ul', {}, h('li', {}, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام واتفاقية معالجة البيانات')), h('li', {}, h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))),
+      h('label', { class: 'row', style: 'gap:8px;align-items:flex-start' }, chk, h('span', {}, 'قرأت وأوافق على شروط الاستخدام وسياسة الخصوصية (إصدار ' + LEGAL_VERSION + ')')),
+      btn,
+      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+  });
 }

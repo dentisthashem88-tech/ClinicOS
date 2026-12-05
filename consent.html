@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نموذج موافقة المريض — ClinicOS</title>
+  <link rel="icon" href="assets/icon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/legal.css" />
+</head>
+<body><div class="doc">
+<header class="noprint"><a href="./">ClinicOS</a><h1>موافقة المريض على معالجة بياناته</h1>
+<div class="meta">هذا هو النص الذي يوافق عليه المريض عند فتح ملفه في العيادة أو عند الحجز الأونلاين.</div></header>
+<div class="box" id="form"></div>
+<p class="noprint" style="margin-top:14px"><button onclick="print()" style="font:inherit;padding:8px 20px;border-radius:8px;border:1px solid #0f766e;background:#0f766e;color:#fff;cursor:pointer">🖨️ طباعة نموذج فارغ</button></p>
+<nav><a href="privacy.html">سياسة الخصوصية</a><a href="terms.html">شروط الاستخدام</a></nav>
+</div>
+<script type="module">
+  import { consentFormHtml } from './js/legal.js';
+  document.getElementById('form').innerHTML = consentFormHtml();
+</script>
+</body>
+</html>
