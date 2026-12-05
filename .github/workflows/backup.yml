@@ -23,7 +23,11 @@ jobs:
         if: steps.chk.outputs.ok == 'true'
         run: |
           set -euo pipefail
-          sudo apt-get -qq update && sudo apt-get -qq install -y postgresql-client-17 >/dev/null 2>&1 || sudo apt-get -qq install -y postgresql-client >/dev/null
+          sudo apt-get -qq update >/dev/null
+          sudo apt-get -qq install -y postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get -qq install -y postgresql-client-17 >/dev/null
+          export PATH=/usr/lib/postgresql/17/bin:$PATH; pg_dump --version
           stamp=$(date -u +%Y%m%d-%H%M)
           pg_dump "$DB_URL" --no-owner --no-privileges -n public -n auth -n storage | gzip -9 > db.sql.gz
           gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "clinicos-$stamp.sql.gz.gpg" db.sql.gz
