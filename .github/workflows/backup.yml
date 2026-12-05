@@ -1,6 +1,7 @@
 # Nightly ENCRYPTED database backup (free plan has no automatic backups).
 # Activates only after you add two repository secrets (Settings > Secrets and variables > Actions):
 #   SUPABASE_DB_URL      the "Session pooler" connection string from Supabase > Connect (with your DB password)
+#                        Use a generated password (letters/digits only); characters like @ : / # break the URL.
 #   BACKUP_PASSPHRASE    a long password; you need it to decrypt the backup
 # The backup is encrypted before upload, so it is safe even though the repository is public.
 name: nightly-encrypted-backup
@@ -21,10 +22,13 @@ jobs:
       - name: Dump, compress, encrypt
         if: steps.chk.outputs.ok == 'true'
         run: |
+          set -euo pipefail
           sudo apt-get -qq update && sudo apt-get -qq install -y postgresql-client-17 >/dev/null 2>&1 || sudo apt-get -qq install -y postgresql-client >/dev/null
           stamp=$(date -u +%Y%m%d-%H%M)
           pg_dump "$DB_URL" --no-owner --no-privileges -n public -n auth -n storage | gzip -9 > db.sql.gz
           gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "clinicos-$stamp.sql.gz.gpg" db.sql.gz
+          size=$(stat -c%s db.sql.gz); echo "dump size: $size bytes"
+          if [ "$size" -lt 10000 ]; then echo "Backup looks empty - failing"; exit 1; fi
           rm db.sql.gz; ls -lh clinicos-*.gpg
       - name: Upload encrypted backup (kept 30 days)
         if: steps.chk.outputs.ok == 'true'
