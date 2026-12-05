@@ -9,10 +9,13 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase
+      - name: Ping production and staging
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
-            "https://xpzxsmbhzvwfxkwfzofe.supabase.co/rest/v1/rpc/clinicos_public_products" \
-            -H "apikey: sb_publishable_i3abD07Qn1-GuI27rWmCPA_xPvlSuIZ" \
-            -H "Content-Type: application/json" -d '{}')
-          echo "HTTP $code"; test "$code" = "200"
+          fail=0
+          for target in "naavtpfmnsvikvatiqxa sb_publishable_bSS0XTd8F_qdYkz2uReC4g_SlBIY9tP" "xpzxsmbhzvwfxkwfzofe sb_publishable_i3abD07Qn1-GuI27rWmCPA_xPvlSuIZ"; do
+            set -- $target
+            code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "https://$1.supabase.co/rest/v1/rpc/clinicos_public_products" \
+              -H "apikey: $2" -H "Content-Type: application/json" -d '{}')
+            echo "$1: HTTP $code"; [ "$code" = "200" ] || fail=1
+          done
+          exit $fail

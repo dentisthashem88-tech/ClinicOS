@@ -13,7 +13,8 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     env:
-      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      # production first; falls back to staging if PROD_DB_URL is not set
+      DB_URL: ${{ secrets.PROD_DB_URL || secrets.SUPABASE_DB_URL }}
       PASS: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
       - name: Check secrets
