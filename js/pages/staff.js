@@ -69,11 +69,11 @@ export async function staffPage() {
           const token = crypto.randomUUID().replace(/-/g, '');
           await rpc('clinicos_create_invitation', { p_clinic: c, p_email: v.email, p_role: v.role, p_token_hash: await sha256(token) });
           const link = location.origin + location.pathname + '#/invite?token=' + token;
-          modal('تم إنشاء الدعوة', h('div', {}, h('p', {}, 'أرسل هذا الرابط للمستخدم (يظهر مرة واحدة فقط). يسجل حسابًا بنفس البريد ثم يفتح الرابط:'),
+          draw();
+          return () => modal('تم إنشاء الدعوة', h('div', {}, h('p', {}, 'أرسل هذا الرابط للمستخدم (يظهر مرة واحدة فقط). يسجل حسابًا بنفس البريد ثم يفتح الرابط:'),
             h('input', { value: link, onclick: (e) => e.target.select() }), h('p', { class: 'muted' }, 'أو يكتب الكود: ' + token)),
             [{ t: '📋 نسخ', fn: () => navigator.clipboard.writeText(link).then(() => toast('تم النسخ')) },
              { t: '💬 إرسال واتساب', fn: () => window.open('https://wa.me/?text=' + encodeURIComponent('دعوة للانضمام لنظام ' + state.clinic.clinic_name + ': ' + link)) }]);
-          draw();
         }) }, '＋ دعوة مستخدم')),
         table([{ t: 'البريد', k: 'email' }, { t: 'الاسم', f: (r) => r.full_name || '—' }, { t: 'الدور', f: (r) => badge(ROLE_AR[r.role] || r.role, r.role === 'owner' ? 'info' : '') },
           { t: 'الفروع', f: (r) => r.role === 'owner' || r.role === 'deputy_owner' ? 'الكل' : branches.filter((b) => r.branches?.includes(b.id)).map((b) => b.name).join('، ') || '—' },

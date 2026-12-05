@@ -194,7 +194,7 @@ function issueCode(id) {
     { k: 'redeem', t: 'صالح للاستخدام حتى', type: 'date', req: true, value: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) }], async (v) => {
     const res = await rpc('clinicos_issue_activation_codes', { p_clinics: [id], p_until: new Date(v.until + 'T23:59:59').toISOString(), p_redeem_before: new Date(v.redeem + 'T23:59:59').toISOString(), p_branch: null });
     const code = res?.[0]?.activation_code;
-    modal('كود التفعيل (يظهر مرة واحدة)', h('div', {}, h('input', { value: code, readonly: true, style: 'font-size:20px;text-align:center;direction:ltr', onclick: (e) => e.target.select() }),
+    return () => modal('كود التفعيل (يظهر مرة واحدة)', h('div', {}, h('input', { value: code, readonly: true, style: 'font-size:20px;text-align:center;direction:ltr', onclick: (e) => e.target.select() }),
       h('p', { class: 'muted' }, 'يدخله مالك العيادة من صفحة "الاشتراك" في البرنامج.')), [{ t: '📋 نسخ', fn: () => navigator.clipboard.writeText(code).then(() => toast('تم النسخ')) }]);
   });
 }
@@ -344,12 +344,12 @@ async function codesPage() {
     const res = await rpc('clinicos_platform_issue_registration_codes', { p_product: v.product, p_status: v.status, p_days: +v.days, p_branches: +v.branches || 1, p_count: +v.count || 1, p_valid_days: +v.valid || 14, p_issued_to: v.email || null, p_note: v.note || null });
     const pname = S.products.find((p) => p.id === v.product)?.name_ar;
     const msg = (c) => `مرحبًا دكتور 👋\nتمت دعوتك لاستخدام ${pname}.\n1) افتح الرابط واعمل حسابك: ${appUrl()}?code=${c.code}\n2) كود التسجيل: ${c.code}\n${v.status === 'trial' ? 'فترة تجريبية' : 'اشتراك'} لمدة ${v.days} يوم. الكود صالح حتى ${d(c.redeem_before)} ويُستخدم مرة واحدة.`;
-    modal('الأكواد (تظهر مرة واحدة فقط — انسخها الآن)', h('div', {}, res.map((c) => h('div', { class: 'row', style: 'border-bottom:1px solid #eee;padding:8px 0' },
+    refresh();
+    return () => modal('الأكواد (تظهر مرة واحدة فقط — انسخها الآن)', h('div', {}, res.map((c) => h('div', { class: 'row', style: 'border-bottom:1px solid #eee;padding:8px 0' },
       h('b', { style: 'font-size:18px;direction:ltr;letter-spacing:2px' }, c.code), h('span', { class: 'spacer' }),
       h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(appUrl() + '?code=' + c.code).then(() => toast('تم نسخ الرابط')) }, '📋 الرابط'),
       h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(msg(c)).then(() => toast('تم نسخ الرسالة')) }, '📋 الرسالة'),
       h('button', { class: 'btn sm primary', onclick: () => window.open('https://wa.me/?text=' + encodeURIComponent(msg(c))) }, '💬 واتساب')))), []);
-    refresh();
   }, 'إصدار');
   return h('div', {},
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('h2', { style: 'margin:0' }, 'أكواد تسجيل العيادات'),
