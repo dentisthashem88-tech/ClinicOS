@@ -42,7 +42,9 @@ async function render() {
     h('a', { href: '#', style: 'color:#c7d2fe;padding:8px 10px;display:block', onclick: (e) => { e.preventDefault(); changePasswordModal(); } }, '🔑 تغيير كلمة المرور'),
     h('a', { href: '#', style: 'color:#fca5a5;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, '⎋ تسجيل الخروج'));
   const holder = h('div', {}, h('div', { class: 'empty' }, 'جارِ التحميل…'));
-  const main = h('main', { class: 'main' }, h('div', { class: 'topbar' }, h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: () => sidebar.classList.toggle('open') }, '☰'), h('h1', {}, page.t))), holder);
+  const main = h('main', { class: 'main' }, h('div', { class: 'topbar' }, h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: (e) => { e.stopPropagation(); sidebar.classList.toggle('open'); } }, '☰'), h('h1', {}, page.t))), holder);
+  main.addEventListener('click', () => sidebar.classList.remove('open'));
+  sidebar.addEventListener('click', (e) => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
   app.replaceChildren(h('div', { class: 'layout' }, sidebar, main));
   try { holder.replaceChildren(await page.f()); } catch (e) { console.error(e); holder.replaceChildren(h('div', { class: 'card' }, 'حدث خطأ: ', errText(e))); }
 }

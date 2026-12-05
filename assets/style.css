@@ -28,7 +28,7 @@ button,input,select,textarea{font:inherit}
 @media (max-width:900px){
   .layout{grid-template-columns:1fr}
   .sidebar{position:fixed;inset:0 0 0 auto;width:260px;z-index:30;transform:translateX(100%);transition:.2s}
-  .sidebar.open{transform:none}
+  .sidebar.open{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
   .menu-btn{display:inline-flex}
   .main{padding:14px}
 }
