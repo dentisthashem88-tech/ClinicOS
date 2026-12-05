@@ -7,14 +7,16 @@ export async function settingsPage() {
     const [s, svc, prices, spec, sub] = await Promise.all([q(sb.from('clinicos_clinic_settings').select('*').eq('clinic_id', c)).then((r) => r[0] || {}),
       q(sb.from('clinicos_services').select('*').eq('clinic_id', c).order('name')), q(sb.from('clinicos_branch_service_prices').select('*').eq('clinic_id', c)),
       q(sb.from('clinicos_specialties').select('*').order('name')), Promise.resolve(state.clinic.subscription)]);
+    const waSt = await rpc('clinicos_whatsapp_status', { p_clinic: c }).catch(() => null);
     const f = form([{ k: 'display_name', t: 'اسم العيادة الظاهر في الرسائل والفواتير', value: s.display_name || state.clinic.clinic_name },
       { k: 'phone', t: 'تليفون العيادة', value: s.phone }, { k: 'address', t: 'العنوان', full: true, value: s.address },
       { k: 'default_appointment_minutes', t: 'مدة الموعد الافتراضية (دقيقة)', type: 'number', value: s.default_appointment_minutes },
       { k: 'reminders_enabled', t: 'تفعيل تذكير المواعيد', type: 'checkbox', value: s.reminders_enabled },
       { k: 'reminder_hours', t: 'التذكير قبل الموعد بـ (ساعات، افصل بفاصلة)', value: (s.reminder_hours || []).join(',') }]);
     const wa = form([{ k: 'whatsapp_phone_number_id', t: 'Phone Number ID (من Meta)', value: s.whatsapp_phone_number_id },
-      { k: 'whatsapp_template_name', t: 'اسم قالب التذكير المعتمد من Meta', value: s.whatsapp_template_name },
-      { k: 'token', t: 'Access Token (يُحفظ مشفرًا ولا يظهر مرة أخرى)', type: 'password', full: true }]);
+      { k: 'whatsapp_template_name', t: 'اسم قالب التذكير المعتمد (مثال: clinic_reminder)', value: s.whatsapp_template_name },
+      { k: 'whatsapp_template_lang', t: 'لغة القالب', type: 'select', value: s.whatsapp_template_lang || 'ar', options: [['ar', 'العربية (ar)'], ['en_US', 'English (en_US)']] },
+      { k: 'token', t: waSt?.token ? 'Access Token — محفوظ ✅ (اكتب توكن جديد فقط لو عايز تغيّره)' : 'Access Token (يُحفظ مشفرًا ولا يظهر مرة أخرى)', type: 'password', full: true }]);
     const priceOf = (sid, bid) => prices.find((p) => p.service_id === sid && p.branch_id === bid);
     const bookUrl = location.origin + location.pathname.replace(/index\.html$/, '') + 'book.html?c=' + (s.booking_slug || '');
     const DAYS = [[6, 'السبت'], [0, 'الأحد'], [1, 'الإثنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
@@ -55,14 +57,7 @@ export async function settingsPage() {
           const v = formData(f);
           await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { ...v, reminder_hours: v.reminder_hours.split(',').map((x) => +x.trim()).filter(Boolean) } });
         }, 'تم الحفظ') }, 'حفظ')),
-      h('div', { class: 'card' }, h('h2', {}, 'ربط واتساب (WhatsApp Business Cloud API)'),
-        h('p', { class: 'muted' }, 'بعد الربط تُرسل التذكيرات تلقائيًا كل دقيقة. رسائل التذكير تحتاج قالبًا معتمدًا من Meta بخمسة متغيرات بالترتيب: اسم المريض، اسم العيادة، التاريخ، الوقت، اسم الطبيب.'),
-        wa, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => run(async () => {
-          const v = formData(wa);
-          await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { whatsapp_phone_number_id: v.whatsapp_phone_number_id || null, whatsapp_template_name: v.whatsapp_template_name || null } });
-          if (v.token) await rpc('clinicos_set_whatsapp_token', { p_clinic: c, p_token: v.token });
-          draw();
-        }, 'تم حفظ إعدادات واتساب') }, 'حفظ')),
+      waCard(c, s, waSt, wa, draw),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'الخدمات وأسعار الفروع'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn primary', onclick: () => formModal('خدمة جديدة', [{ k: 'name', t: 'اسم الخدمة', req: true, full: true }, { k: 'spec', t: 'التخصص', type: 'select', options: [['', '—'], ...spec.map((x) => [x.id, x.name])] },
           { k: 'dur', t: 'المدة (دقيقة)', type: 'number', value: 30 }, { k: 'price', t: 'السعر الأساسي', type: 'number', req: true, step: 'any' }],
@@ -87,4 +82,49 @@ export async function settingsPage() {
   };
   await draw();
   return wrap;
+}
+
+
+/* ---------- WhatsApp Business connection (each clinic connects its own number) ---------- */
+const TEMPLATE_BODY = 'مرحبًا {{1}}، نذكّرك بموعدك في {{2}} يوم {{3}} الساعة {{4}} مع {{5}}. للتعديل أو الإلغاء يرجى الرد على هذه الرسالة.';
+function waCard(c, s, st, wa, draw) {
+  const ok = st?.connected;
+  const status = h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:10px' },
+    ok ? badge('✅ متصل', 'ok') : badge('⚠️ غير متصل', 'warn'),
+    badge(st?.phone_number_id ? 'Phone Number ID ✓' : 'Phone Number ID ✗', st?.phone_number_id ? 'ok' : ''),
+    badge(st?.token ? 'Token ✓' : 'Token ✗', st?.token ? 'ok' : ''),
+    badge(st?.template ? 'قالب التذكير: ' + st.template : 'بدون قالب تذكير', st?.template ? 'ok' : ''),
+    st?.last_sent ? badge('آخر رسالة اتبعتت: ' + new Date(st.last_sent).toLocaleString('ar-EG'), 'info') : null,
+    st?.queued ? badge('في الانتظار: ' + st.queued, '') : null);
+  const err = st?.last_error ? h('div', { class: 'alert', style: 'font-size:13px;direction:ltr;text-align:left;white-space:pre-wrap' },
+    'آخر خطأ من واتساب (' + new Date(st.last_error_at).toLocaleString('ar-EG') + '):\n' + st.last_error) : null;
+  const guide = h('details', { style: 'margin:10px 0' }, h('summary', { style: 'cursor:pointer;font-weight:700' }, '📘 خطوات الربط (مرة واحدة لكل عيادة)'),
+    h('ol', { style: 'line-height:2' },
+      h('li', {}, 'من ', h('a', { href: 'https://business.facebook.com', target: '_blank' }, 'business.facebook.com'), ' اعمل حساب أعمال (Meta Business) باسم العيادة.'),
+      h('li', {}, 'من ', h('a', { href: 'https://developers.facebook.com/apps', target: '_blank' }, 'developers.facebook.com/apps'), ' ← Create App ← نوع Business ← أضف منتج WhatsApp.'),
+      h('li', {}, 'WhatsApp ← API Setup ← أضف رقم العيادة وأكده بكود SMS. انسخ ', h('b', {}, 'Phone Number ID'), '. ملاحظة: الرقم ده هيتربط بالـ API؛ لو عايز تفضل تستخدم الرقم في تطبيق واتساب بيزنس استخدم رقم تاني مخصص للتذكيرات.'),
+      h('li', {}, 'إعدادات الأعمال ← Users ← System users ← أضف مستخدم Admin ← Generate token بصلاحيتي whatsapp_business_messaging و whatsapp_business_management ومدة "Never". انسخ ', h('b', {}, 'Token'), '.'),
+      h('li', {}, 'WhatsApp Manager ← Message templates ← Create: الفئة ', h('b', {}, 'Utility'), '، الاسم ', h('code', {}, 'clinic_reminder'), '، اللغة العربية، والنص:',
+        h('div', { style: 'background:#f3f6f8;border-radius:8px;padding:8px;margin:6px 0' }, TEMPLATE_BODY),
+        h('button', { class: 'btn sm', onclick: () => navigator.clipboard.writeText(TEMPLATE_BODY).then(() => toast('تم نسخ نص القالب')) }, '📋 نسخ نص القالب'),
+        ' واستنى موافقة Meta (عادة دقائق لساعات).'),
+      h('li', {}, 'أضف وسيلة دفع في WhatsApp Manager (Meta بتحاسب على كل رسالة بتتبعت).'),
+      h('li', {}, 'ارجع هنا: الصق Phone Number ID والـ Token واسم القالب واحفظ، وبعدين جرّب "رسالة اختبار".')));
+  const testPhone = h('input', { type: 'tel', placeholder: 'رقم واتساب للاختبار 01xxxxxxxxx', style: 'max-width:260px' });
+  const test = h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:12px' }, testPhone,
+    h('button', { class: 'btn', onclick: () => run(async () => {
+      await rpc('clinicos_whatsapp_test', { p_clinic: c, p_phone: testPhone.value });
+      toast('تم إرسال طلب الاختبار — ستصلك رسالة "Hello World" خلال دقيقة');
+      setTimeout(draw, 75000);
+    }) }, '🧪 إرسال رسالة اختبار'),
+    h('button', { class: 'btn', onclick: draw }, '🔄 تحديث الحالة'));
+  return h('div', { class: 'card' }, h('h2', {}, '💬 ربط واتساب العيادة (تذكيرات تلقائية)'),
+    h('p', { class: 'muted' }, 'كل عيادة تربط رقم واتساب بتاعها. بعد الربط، تذكيرات المواعيد ورسائل الإلغاء بتتبعت تلقائيًا من رقم العيادة. الرسائل اليدوية (تعليمات، روشتة) بتفضل تتبعت من واتساب الموبايل.'),
+    status, err, guide, wa,
+    h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => run(async () => {
+      const v = formData(wa);
+      await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { whatsapp_phone_number_id: v.whatsapp_phone_number_id || null, whatsapp_template_name: v.whatsapp_template_name || null, whatsapp_template_lang: v.whatsapp_template_lang || 'ar' } });
+      if (v.token) await rpc('clinicos_set_whatsapp_token', { p_clinic: c, p_token: v.token });
+      draw();
+    }, 'تم حفظ إعدادات واتساب') }, 'حفظ'), test);
 }
