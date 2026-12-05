@@ -1,6 +1,7 @@
 import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members } from '../core.js';
 import { setTitle, go } from '../app.js';
 import { consentFormHtml } from '../legal.js';
+import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js';
 import { bookAppointment } from './appointments.js';
 
 export const PATIENT_FIELDS = (p = {}) => [
@@ -92,7 +93,8 @@ export async function patientPage({ id, params }) {
       h('div', { class: 'muted' }, [p.phone, p.gender === 'male' ? 'ذكر' : p.gender === 'female' ? 'أنثى' : null, age(p.date_of_birth) != null ? age(p.date_of_birth) + ' سنة' : null].filter(Boolean).join(' · '))),
     h('span', { class: 'spacer' }),
     can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(p, () => { cur = 'appts'; draw(); }) }, '📅 حجز موعد') : null,
-    p.phone ? h('a', { class: 'btn', href: 'https://wa.me/' + p.phone.replace(/^0/, '20').replace(/^\+/, ''), target: '_blank' }, '💬 واتساب') : null));
+    p.phone ? h('a', { class: 'btn', href: 'https://wa.me/' + p.phone.replace(/^0/, '20').replace(/^\+/, ''), target: '_blank' }, '💬 واتساب') : null,
+    h('button', { class: 'btn', onclick: () => sendAfterCare(p) }, '📋 تعليمات بعد الإجراء')));
   await draw();
   return h('div', {}, header, h('div', { class: 'card' }, bar, body));
 }
@@ -301,7 +303,8 @@ async function visitsTab(p, redraw) {
   for (const n of notes) wrap.append(h('div', { class: 'card', style: 'margin-top:10px' },
     h('div', { class: 'muted' }, dt(n.created_at)), h('p', {}, h('b', {}, 'التشخيص: '), n.note),
     n.examination ? h('p', {}, h('b', {}, 'الفحص: '), n.examination) : null,
-    n.prescription ? h('p', {}, h('b', {}, 'الروشتة: '), n.prescription, ' ', h('button', { class: 'btn sm', onclick: () => printRx(p, n) }, '🖨️ طباعة')) : null,
+    n.prescription ? h('p', {}, h('b', {}, 'الروشتة: '), n.prescription, ' ', h('button', { class: 'btn sm', onclick: () => printRx(p, n) }, '🖨️ طباعة'), ' ',
+      h('button', { class: 'btn sm', onclick: async () => { const c = await clinicInfo(); waComposer({ title: 'إرسال الروشتة واتساب', phone: p.phone || '', text: rxText(c, p.full_name, n) }); } }, '💬 واتساب')) : null,
     n.follow_up ? h('p', {}, h('b', {}, 'المتابعة: '), n.follow_up) : null));
   return wrap;
 }

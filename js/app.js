@@ -105,6 +105,7 @@ function layout(route, content) {
 
 export async function render() {
   const app = document.getElementById('app');
+  const mr = document.getElementById('modal-root'); if (mr) mr.innerHTML = ''; // a page change closes any open window
   const { data: { session } } = await sb.auth.getSession();
   state.user = session?.user || null;
   const [path, query] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?');

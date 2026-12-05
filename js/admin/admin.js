@@ -22,8 +22,9 @@ const PAGES = [
 ];
 
 /* ------------------------------------------------------------------ shell */
-async function render() {
+async function render(keepWindows) {
   const app = document.getElementById('app');
+  const mr = document.getElementById('modal-root'); if (mr && keepWindows !== true) mr.innerHTML = '';
   const { data: { session } } = await sb.auth.getSession();
   S.user = session?.user || null;
   if (!S.user) return app.replaceChildren(loginBox());
@@ -57,7 +58,7 @@ function loginBox() {
       const { error } = await sb.auth.signInWithPassword(formData(f)); if (error) toast(errText(error), true);
     } }, 'دخول')));
 }
-const refresh = () => render();
+const refresh = () => render(true);
 
 /* ------------------------------------------------------------ scope picker */
 // returns {el, get()} — choose where an action applies: all / product / selected clinics

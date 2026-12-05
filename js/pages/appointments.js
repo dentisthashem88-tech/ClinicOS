@@ -1,5 +1,6 @@
 import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st } from '../core.js';
 import { newPatient } from './patients.js';
+import { clinicInfo, waComposer, reminderText, confirmText, sendAfterCare } from '../whatsapp.js';
 
 const NEXT = { scheduled: ['confirmed', 'checked_in', 'no_show'], confirmed: ['checked_in', 'no_show'], rescheduled: ['confirmed', 'checked_in'], checked_in: ['in_progress', 'completed'], in_progress: ['completed'] };
 const localInput = (dte) => { const z = new Date(dte.getTime() - dte.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
@@ -86,15 +87,32 @@ export async function appointmentsPage({ params }) {
         try { await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: s, p_starts_at: null, p_ends_at: null, p_doctor_id: null }); close(); toast('تم التحديث'); load(); } catch (e) { toast(errText(e), true); }
       } });
       if (!['completed', 'cancelled', 'canceled'].includes(a.status)) {
-        actions.push({ t: 'تأجيل', fn: (close) => { close(); formModal('تأجيل الموعد', [{ k: 's', t: 'الموعد الجديد', type: 'datetime-local', req: true, value: localInput(new Date(a.starts_at)) }], async (v) => {
-          const s = new Date(v.s); const dur = new Date(a.ends_at) - new Date(a.starts_at);
-          await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: 'rescheduled', p_starts_at: s.toISOString(), p_ends_at: new Date(s.getTime() + dur).toISOString(), p_doctor_id: null });
-          toast('تم التأجيل'); load();
-        }); } });
-        actions.push({ t: 'إلغاء الموعد', cls: 'danger', fn: (close) => { close(); confirmReason('سبب الإلغاء', async (r) => { await rpc('clinicos_cancel_appointment', { p_appointment: a.id, p_reason: r }); toast('تم الإلغاء'); load(); }); } });
+        actions.push({ t: '✏️ تعديل الموعد', fn: async (close) => { close(); const docs = await doctors();
+          const mins = Math.round((new Date(a.ends_at) - new Date(a.starts_at)) / 60000);
+          formModal('تعديل موعد ' + (a.patients?.full_name || ''), [
+            { k: 's', t: 'التاريخ والوقت', type: 'datetime-local', req: true, value: localInput(new Date(a.starts_at)) },
+            { k: 'm', t: 'المدة (دقيقة)', type: 'number', min: 5, req: true, value: mins },
+            { k: 'doctor', t: 'الطبيب', type: 'select', value: a.doctor_id || '', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
+            const s = new Date(v.s); const moved = s.getTime() !== new Date(a.starts_at).getTime() || +v.m !== mins;
+            await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: moved ? 'rescheduled' : null,
+              p_starts_at: moved ? s.toISOString() : null, p_ends_at: moved ? new Date(s.getTime() + v.m * 60000).toISOString() : null, p_doctor_id: v.doctor && v.doctor !== a.doctor_id ? v.doctor : null });
+            toast('تم تعديل الموعد'); load();
+            if (moved && a.patients?.phone) { const c = await clinicInfo(); const doc = docs.find((x) => x.doctor_id === (v.doctor || a.doctor_id))?.label;
+              return () => waComposer({ title: 'إبلاغ المريض بالموعد الجديد', phone: a.patients.phone, text: confirmText(c, a.patients?.full_name, { starts_at: s.toISOString() }, doc).replace('تم تأكيد موعدك', 'تم تعديل موعدك') }); }
+          }); } });
+        actions.push({ t: 'إلغاء / حذف الموعد', cls: 'danger', fn: (close) => { close(); confirmReason('سبب الإلغاء', async (r) => { await rpc('clinicos_cancel_appointment', { p_appointment: a.id, p_reason: r }); toast('تم الإلغاء'); load(); }); } });
       }
     }
-    modal('موعد ' + (a.patients?.full_name || ''), h('div', {},
+    const phone = a.patients?.phone || '';
+    const wa = async (kind) => { const c = await clinicInfo(); const doc = docName[a.doctor_id];
+      if (kind === 'after') return sendAfterCare(a.patients || {});
+      waComposer({ title: kind === 'remind' ? 'تذكير بالموعد' : 'تأكيد الموعد', phone, text: (kind === 'remind' ? reminderText : confirmText)(c, a.patients?.full_name, a, doc) }); };
+    const waBar = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:10px' },
+      h('button', { class: 'btn sm', onclick: () => wa('remind') }, '💬 تذكير بالموعد'),
+      h('button', { class: 'btn sm', onclick: () => wa('confirm') }, '💬 تأكيد الموعد'),
+      h('button', { class: 'btn sm', onclick: () => wa('after') }, '💬 تعليمات بعد الإجراء'),
+      phone ? null : h('span', { class: 'muted', style: 'font-size:12px' }, 'لا يوجد رقم موبايل للمريض — اكتبه في الرسالة'));
+    modal('موعد ' + (a.patients?.full_name || ''), h('div', {}, waBar,
       h('p', {}, '🕒 ', dt(a.starts_at), ' — ', tm(a.ends_at)), h('p', {}, 'الحالة: ', statusBadge(a.status)),
       a.doctor_id ? h('p', {}, 'الطبيب: ', docName[a.doctor_id] || '') : null, a.clinicos_services ? h('p', {}, 'الخدمة: ', a.clinicos_services.name) : null,
       a.reason ? h('p', {}, 'السبب: ', a.reason) : null, a.notes ? h('p', {}, 'ملاحظات: ', a.notes) : null, a.cancel_reason ? h('p', {}, 'سبب الإلغاء: ', a.cancel_reason) : null,
