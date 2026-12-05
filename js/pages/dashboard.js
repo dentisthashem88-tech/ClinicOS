@@ -9,7 +9,7 @@ export async function dashboardPage() {
 
   const tasks = [];
   let appts = [];
-  if (can('appointments.read')) tasks.push(q(sb.from('clinicos_appointments').select('id,starts_at,status,reason,patient_id,patients(full_name,phone)')
+  if (can('appointments.read')) tasks.push(q(sb.from('clinicos_appointments').select('id,starts_at,status,reason,patient_id,patients!clinicos_appointments_patient_id_fkey(full_name,phone)')
     .eq('branch_id', b).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')).then((r) => { appts = r; }));
   let fin = null;
   if (can('reports.financial')) tasks.push(rpc('clinicos_financial_report', { p_clinic: c, p_period: 'monthly', p_anchor: today(), p_branch: b }).then((r) => { fin = r?.[0]; }).catch(() => {}));

@@ -55,7 +55,7 @@ export async function appointmentsPage({ params }) {
 
   const load = async () => {
     const end = new Date(day); end.setDate(end.getDate() + 1);
-    let qq = sb.from('clinicos_appointments').select('*, patients(full_name, phone, file_number), clinicos_services(name)').eq('branch_id', state.branch.id)
+    let qq = sb.from('clinicos_appointments').select('*, patients!clinicos_appointments_patient_id_fkey(full_name, phone, file_number), clinicos_services(name)').eq('branch_id', state.branch.id)
       .gte('starts_at', day.toISOString()).lt('starts_at', end.toISOString()).order('starts_at');
     if (doctorFilter) qq = qq.eq('doctor_id', doctorFilter);
     const rows = await q(qq);
