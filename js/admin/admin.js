@@ -1,5 +1,5 @@
 // ClinicOS Platform Console — separate from the clinic app
-import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR, changePasswordModal, exportCSV, esc } from '../core.js';
+import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR, changePasswordModal, exportCSV, esc, ensureLegal } from '../core.js';
 
 const S = { user: null, role: null, products: [], modules: [] };
 const ROLES = { super_admin: 'مدير عام', license_manager: 'مسؤول التراخيص', finance_admin: 'مسؤول مالي', support_agent: 'دعم فني', security_auditor: 'مراجع أمني' };
@@ -27,6 +27,7 @@ async function render() {
   const { data: { session } } = await sb.auth.getSession();
   S.user = session?.user || null;
   if (!S.user) return app.replaceChildren(loginBox());
+  await ensureLegal(app);
   if (!S.role) S.role = await rpc('clinicos_my_platform_role').catch(() => null);
   if (!S.role) return app.replaceChildren(h('div', { class: 'auth', style: 'background:linear-gradient(135deg,#1e1b4b,#4338ca)' }, h('div', { class: 'box' },
     h('h1', {}, 'غير مصرح'), h('p', {}, 'هذا الحساب (' + S.user.email + ') ليس من مسؤولي المنصة.'),

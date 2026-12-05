@@ -1,4 +1,5 @@
 import { sb, h, rpc, toast, errText, form, formData, d } from '../core.js';
+import { LEGAL_VERSION } from '../legal.js';
 
 // Links carry the code: ?code=XXXX-XXXX-XXXX (registration from the platform) or ?join=XXXX-XXXX (clinic join code).
 // They are remembered across sign-up / email confirmation.
@@ -15,6 +16,10 @@ export function loginPage() {
       { k: 'email', t: 'البريد الإلكتروني', type: 'email', req: true, full: true },
       ...(mode !== 'reset' ? [{ k: 'password', t: 'كلمة المرور' + (mode === 'signup' ? ' (8 أحرف على الأقل)' : ''), type: 'password', req: true, full: true }] : []),
     ]);
+    const agree = mode === 'signup' ? h('label', { class: 'row', style: 'gap:8px;margin-top:10px;font-size:14px;align-items:flex-start' },
+      h('input', { type: 'checkbox', required: true, style: 'width:auto;margin-top:5px' }),
+      h('span', {}, 'قرأت وأوافق على ', h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام'), ' و', h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))) : null;
+    if (agree) f.append(agree);
     const submit = h('button', { class: 'btn primary', style: 'width:100%;justify-content:center;margin-top:14px', onclick: async () => {
       if (!f.reportValidity()) return;
       const v = formData(f); submit.disabled = true;
@@ -22,6 +27,7 @@ export function loginPage() {
         if (mode === 'login') { const { error } = await sb.auth.signInWithPassword(v); if (error) throw error; }
         else if (mode === 'signup') {
           if (v.password.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+          localStorage.setItem('legal_agreed', LEGAL_VERSION);
           const back = location.origin + location.pathname + (pending('code') ? '?code=' + pending('code') : pending('join') ? '?join=' + pending('join') : '');
           const { data, error } = await sb.auth.signUp({ ...v, options: { emailRedirectTo: back } });
           if (error) throw error;
@@ -39,7 +45,8 @@ export function loginPage() {
     box.replaceChildren(h('h1', {}, 'ClinicOS'), h('p', { class: 'muted' }, 'منصة إدارة العيادات والمراكز الطبية'), hint, f, submit,
       h('div', { class: 'row', style: 'justify-content:space-between;margin-top:14px;font-size:14px' },
         mode === 'login' ? link('إنشاء حساب جديد', 'signup') : link('لديّ حساب — دخول', 'login'),
-        mode !== 'reset' ? link('نسيت كلمة المرور؟', 'reset') : null));
+        mode !== 'reset' ? link('نسيت كلمة المرور؟', 'reset') : null),
+      h('div', { class: 'muted', style: 'text-align:center;margin-top:16px;font-size:13px' }, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام'), ' · ', h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية')));
   };
   draw();
   return h('div', { class: 'auth' }, box);

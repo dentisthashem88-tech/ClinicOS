@@ -1,0 +1,15 @@
+body{background:#f4f6f8;margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;color:#1f2933;line-height:1.9}
+.doc{max-width:820px;margin:0 auto;padding:28px 20px 60px}
+.doc header{border-bottom:3px solid #0f766e;padding-bottom:12px;margin-bottom:20px}
+.doc header a{color:#0f766e;text-decoration:none;font-weight:700}
+.doc h1{color:#0f766e;margin:6px 0 2px;font-size:28px}
+.doc h2{color:#0f766e;font-size:20px;margin:28px 0 6px}
+.doc .meta{color:#6b7785;font-size:14px}
+.doc .box{background:#fff;border:1px solid #e3e8ee;border-radius:12px;padding:6px 22px 18px}
+.doc .note{background:#e6f6f4;border-radius:10px;padding:10px 14px;margin:14px 0}
+.doc ul,.doc ol{padding-inline-start:22px}
+.doc table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
+.doc td,.doc th{border:1px solid #e3e8ee;padding:6px 10px;text-align:right;vertical-align:top}
+.doc th{background:#f3f6f8}
+.doc nav{margin-top:26px;font-size:14px}.doc nav a{color:#0f766e;margin-inline-end:16px}
+@media print{body{background:#fff}.doc .box{border:0;padding:0}.doc nav,.noprint{display:none}}

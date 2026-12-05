@@ -1,4 +1,4 @@
-import { sb, state, can, h, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal } from './core.js';
+import { sb, state, can, h, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientPage } from './pages/patients.js';
@@ -111,6 +111,7 @@ export async function render() {
   const [base, id] = path.split('/');
 
   if (!state.user) { app.replaceChildren(loginPage()); return; }
+  await ensureLegal(app);
   if (base === 'invite') { await acceptInvitationFromUrl(params.token); return; }
   if (!state.contexts.length || !state.clinic) await loadContext();
   if (!state.clinic && state.platformRole) { location.href = 'admin.html'; return; }
