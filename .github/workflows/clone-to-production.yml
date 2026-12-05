@@ -1,0 +1,47 @@
+# One-time, manual: copy the database STRUCTURE (no patients, no clinics, no test data)
+# from the staging project to the production project, plus the base reference data
+# (programs, modules, permissions, role permissions, plans, specialties).
+# Needs secrets: SUPABASE_DB_URL (staging/source) and PROD_DB_URL (production/target).
+# Runs in one transaction: if anything fails, the production database is left untouched.
+name: clone-structure-to-production
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type COPY to confirm'
+        required: true
+jobs:
+  clone:
+    if: github.event.inputs.confirm == 'COPY'
+    runs-on: ubuntu-latest
+    env:
+      SRC: ${{ secrets.SUPABASE_DB_URL }}
+      DST: ${{ secrets.PROD_DB_URL }}
+    steps:
+      - name: Install PostgreSQL 17 client
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update >/dev/null
+          sudo apt-get -qq install -y postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get -qq install -y postgresql-client-17 >/dev/null
+      - name: Copy structure and reference data
+        run: |
+          set -euo pipefail
+          export PATH=/usr/lib/postgresql/17/bin:$PATH
+          if [ -z "$SRC" ] || [ -z "$DST" ]; then echo "Missing secrets"; exit 1; fi
+          # refuse if production already has tables (protects real data)
+          existing=$(psql "$DST" -Atc "select count(*) from pg_tables where schemaname='public'")
+          echo "tables already in production: $existing"
+          if [ "$existing" != "0" ]; then echo "Production is not empty - stopping"; exit 1; fi
+          pg_dump "$SRC" --schema-only --no-owner -n public -T 'public.qa_*' > schema.sql
+          # lines the target cannot (or need not) run
+          grep -v -E '^(CREATE SCHEMA public;|COMMENT ON SCHEMA public|ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin|SET transaction_timeout)' schema.sql > schema2.sql
+          pg_dump "$SRC" --data-only --no-owner \
+            -t public.clinicos_products -t public.clinicos_modules -t public.clinicos_specialties \
+            -t public.clinicos_permissions -t public.clinicos_role_permissions \
+            -t public.clinicos_platform_plans -t public.clinicos_settlement_sources > seed.sql
+          echo "schema lines: $(wc -l < schema2.sql), seed lines: $(wc -l < seed.sql)"
+          psql "$DST" -q -v ON_ERROR_STOP=1 --single-transaction -f schema2.sql -f seed.sql 2>&1 | { grep -v -E '^(SET|set_config)' || true; } | tail -40
+          echo "--- production now has:"
+          psql "$DST" -Atc "select 'tables', count(*) from pg_tables where schemaname='public' union all select 'functions', count(*) from pg_proc where pronamespace='public'::regnamespace union all select 'policies', count(*) from pg_policies where schemaname='public' union all select 'permissions', count(*) from public.clinicos_permissions union all select 'plans', count(*) from public.clinicos_platform_plans"
