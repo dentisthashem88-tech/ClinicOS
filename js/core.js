@@ -244,3 +244,21 @@ export async function ensureLegal(app) {
       h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
   });
 }
+
+/* ---------- send an invitation by WhatsApp or e-mail (opens the user's own app; nothing is sent by us) ---------- */
+export const waNumber = (p) => { const d = String(p || '').replace(/[^0-9]/g, ''); return d.startsWith('0') ? '20' + d.slice(1) : d; };
+export function sendInviteModal({ title = 'إرسال دعوة', subject, message, email = '', phone = '' }) {
+  const f = form([
+    { k: 'phone', t: 'رقم واتساب (اختياري)', type: 'tel', value: phone, ph: '01xxxxxxxxx' },
+    { k: 'email', t: 'البريد الإلكتروني (اختياري)', type: 'email', value: email },
+    { k: 'message', t: 'نص الرسالة', type: 'textarea', full: true, value: message },
+  ]);
+  const v = () => formData(f);
+  modal(title, f, [
+    { t: '💬 واتساب', cls: 'primary', fn: () => { const x = v(); const n = waNumber(x.phone);
+      window.open('https://wa.me/' + (n.length >= 10 ? n : '') + '?text=' + encodeURIComponent(x.message)); } },
+    { t: '📧 إيميل', fn: () => { const x = v(); if (!x.email) return toast('اكتب البريد الإلكتروني أولًا', true);
+      location.href = 'mailto:' + encodeURIComponent(x.email) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(x.message); } },
+    { t: '📋 نسخ النص', fn: () => navigator.clipboard.writeText(v().message).then(() => toast('تم نسخ الرسالة')) },
+  ]);
+}
