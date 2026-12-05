@@ -137,7 +137,8 @@ export function formModal(title, fields, onSave, saveText = 'حفظ') {
   const f = form(fields);
   modal(title, f, [{ t: saveText, cls: 'primary', fn: async (close) => {
     if (!f.reportValidity()) return;
-    try { await onSave(formData(f)); close(); } catch (e) { toast(errText(e), true); }
+    // close first, then run onSave's follow-up UI: a modal opened inside onSave must survive
+    try { const data = formData(f); const after = await onSave(data); close(); if (typeof after === 'function') after(); } catch (e) { toast(errText(e), true); }
   } }]);
 }
 export function confirmReason(title, onOk, label = 'السبب') {
