@@ -136,6 +136,7 @@ export async function appointmentsPage({ params }) {
           h('button', { class: 'btn sm danger', onclick: () => formModal('رفض الطلب', [{ k: 'r', t: 'السبب (اختياري)', full: true }], async (v) => { await rpc('clinicos_reject_booking', { p_request: r.id, p_reason: v.r || null }); loadReqs(); }, 'رفض') }, 'رفض'),
           h('a', { class: 'btn sm', target: '_blank', href: 'https://wa.me/' + r.phone.replace(/^0/, '20').replace(/^\+/, '') }, '💬')) : '' }], reqs)));
   };
+  if (state.clinic.role === 'doctor') wrap.append(h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, '🔒 بتظهر لك مواعيدك إنت بس.'));
   wrap.append(reqBox);
   loadReqs();
   wrap.append(h('div', { class: 'card' }, h('div', { class: 'row' },

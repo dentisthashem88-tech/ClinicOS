@@ -58,6 +58,11 @@ export async function settingsPage() {
           const v = formData(f);
           await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { ...v, reminder_hours: v.reminder_hours.split(',').map((x) => +x.trim()).filter(Boolean) } });
         }, 'تم الحفظ') }, 'حفظ')),
+      state.clinic.role === 'owner' ? h('div', { class: 'card' }, h('h2', {}, '🔒 خصوصية المرضى بين الأطباء'),
+        h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: s.doctors_own_patients_only !== false, style: 'width:auto',
+          onchange: (e) => run(async () => { await rpc('clinicos_set_doctor_scope', { p_clinic: c, p_on: e.target.checked }); }, e.target.checked ? 'كل طبيب هيشوف مرضاه ومواعيده بس' : 'الأطباء هيشوفوا كل مرضى العيادة') }),
+          'كل طبيب يشوف مرضاه ومواعيده بس'),
+        h('p', { class: 'muted' }, 'مرضى الطبيب = اللي ليهم موعد معاه، أو خطة علاج أو كشف كتبه، أو اللي سجّلهم بنفسه. الاستقبال والمدير والمالك بيشوفوا الكل. عشان الطبيب يشوف مريض جديد، احجزله موعد مع الطبيب ده.')) : null,
       waCard(c, s, waSt, wa, draw),
       ...((state.clinic.modules || []).includes('hr') ? [await branchCheckinCard(), hrPolicyCard(s)] : []),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'الخدمات وأسعار الفروع'), h('span', { class: 'spacer' }),
