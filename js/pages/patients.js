@@ -42,7 +42,9 @@ export async function patientsPage() {
       exportCSV('المرضى', [{ t: 'رقم الملف', k: 'file_number' }, { t: 'الاسم', k: 'full_name' }, { t: 'الموبايل', k: 'phone' }, { t: 'رقم آخر', k: 'phone_alt' }, { t: 'النوع', f: (r) => r.gender === 'male' ? 'ذكر' : r.gender === 'female' ? 'أنثى' : '' },
         { t: 'تاريخ الميلاد', k: 'date_of_birth' }, { t: 'الرقم القومي', k: 'national_id' }, { t: 'العنوان', k: 'address' }, { t: 'الوظيفة', k: 'occupation' }, { t: 'عرفنا عن طريق', k: 'referral_source' }, { t: 'تاريخ التسجيل', f: (r) => r.created_at.slice(0, 10) }], rows);
     }),
-    can('patients.write') ? h('button', { class: 'btn primary', onclick: () => newPatient() }, '＋ مريض جديد') : null), h('div', { style: 'margin-top:12px' }, list)));
+    can('patients.write') ? h('button', { class: 'btn primary', onclick: () => newPatient() }, '＋ مريض جديد') : null),
+    state.clinic.role === 'doctor' ? h('p', { class: 'muted', style: 'margin:8px 0 0' }, '🔒 بتظهر لك المرضى بتوعك بس (اللي ليهم مواعيد أو خطة علاج أو كشف معاك، أو سجلتهم بنفسك).') : null,
+    h('div', { style: 'margin-top:12px' }, list)));
   await load();
   return wrap;
 }
