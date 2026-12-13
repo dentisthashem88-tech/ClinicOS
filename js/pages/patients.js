@@ -4,6 +4,7 @@ import { consentFormHtml } from '../legal.js';
 import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js';
 import { bookAppointment } from './appointments.js';
 import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js';
+import { transferTab } from './transfer.js';
 
 export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },
@@ -89,6 +90,7 @@ export async function patientPage({ id, params }) {
     ['bills', 'الفواتير', mod('billing') && can('billing.read'), billsTab],
     ['files', 'الأشعة والملفات', mod('patients') && can('patients.read'), filesTab],
     ['coverage', 'التأمين والنقابة', mod('insurance') && (can('insurance.manage') || can('billing.read')), coverageTab],
+    ['transfer', '🔁 تحويل لطبيب', mod('appointments') && (can('appointments.write') || can('clinical.write')), transferTab],
   ].filter((t) => t[2]);
   let cur = params.tab && tabs.find((t) => t[0] === params.tab) ? params.tab : 'info';
   const body = h('div', {});
