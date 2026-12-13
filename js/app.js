@@ -10,6 +10,7 @@ import { inventoryPage } from './pages/inventory.js';
 import { expensesPage } from './pages/expenses.js';
 import { pricingPage } from './pages/pricing.js';
 import { hrPage } from './pages/hr.js';
+import { checkinPage } from './pages/attendance.js';
 import { staffPage } from './pages/staff.js';
 import { reportsPage } from './pages/reports.js';
 import { messagesPage } from './pages/messages.js';
@@ -33,6 +34,7 @@ const ROUTES = [
   { path: 'reports', t: 'التقارير', icon: '📊', perm: 'reports.financial', mod: 'reports', page: reportsPage },
   { sep: 'التشغيل' },
   { path: 'inventory', t: 'المخزن والمشتريات', icon: '📦', perm: ['inventory.read', 'purchasing.manage'], mod: 'inventory', page: inventoryPage },
+  { path: 'checkin', hidden: true, t: 'تسجيل الحضور', perm: 'attendance.record', mod: 'hr', page: checkinPage },
   { path: 'hr', t: 'الموظفين والحضور', icon: '🕒', perm: ['attendance.record', 'hr.read'], mod: 'hr', page: hrPage },
   { path: 'messages', t: 'الرسائل والتذكيرات', icon: '💬', perm: 'reminders.manage', mod: 'messages', page: messagesPage },
   { sep: 'الإدارة' },

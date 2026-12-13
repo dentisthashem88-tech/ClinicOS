@@ -1,4 +1,5 @@
 import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge } from '../core.js';
+import { branchCheckinCard, hrPolicyCard } from './attendance.js';
 
 export async function settingsPage() {
   const c = state.clinic.clinic_id;
@@ -58,6 +59,7 @@ export async function settingsPage() {
           await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { ...v, reminder_hours: v.reminder_hours.split(',').map((x) => +x.trim()).filter(Boolean) } });
         }, 'تم الحفظ') }, 'حفظ')),
       waCard(c, s, waSt, wa, draw),
+      ...((state.clinic.modules || []).includes('hr') ? [await branchCheckinCard(), hrPolicyCard(s)] : []),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'الخدمات وأسعار الفروع'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn primary', onclick: () => formModal('خدمة جديدة', [{ k: 'name', t: 'اسم الخدمة', req: true, full: true }, { k: 'spec', t: 'التخصص', type: 'select', options: [['', '—'], ...spec.map((x) => [x.id, x.name])] },
           { k: 'dur', t: 'المدة (دقيقة)', type: 'number', value: 30 }, { k: 'price', t: 'السعر الأساسي', type: 'number', req: true, step: 'any' }],

@@ -1,14 +1,15 @@
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText } from '../core.js';
+import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js';
 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
   const tabs = [['me', 'حضوري وإجازاتي', can('attendance.record')], ['emp', 'الموظفين', can('hr.read')], ['att', 'الحضور', can('attendance.manage')],
-    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')]].filter((t) => t[2]);
+    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['adj', '⏱️ الخصومات والإضافي', can('payroll.manage') || can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')]].filter((t) => t[2]);
   let tab = tabs[0][0];
   const bar = h('div', { class: 'tabs' }), body = h('div', {});
   const draw = async () => {
     bar.replaceChildren(...tabs.map(([k, t]) => h('button', { class: k === tab ? 'active' : '', onclick: () => { tab = k; draw(); } }, t)));
-    try { body.replaceChildren(await ({ me, emp, att, leave, payroll, comm })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
+    try { body.replaceChildren(await ({ me, emp, att, leave, adj, payroll, comm })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
   const emps = () => q(sb.from('clinicos_employees').select('*').eq('clinic_id', c).order('full_name'));
 
@@ -19,15 +20,18 @@ export async function hrPage() {
     const [att, lv] = await Promise.all([q(sb.from('clinicos_attendance').select('*').eq('employee_id', mine.id).order('work_date', { ascending: false }).limit(31)),
       q(sb.from('clinicos_leave_requests').select('*').eq('employee_id', mine.id).order('created_at', { ascending: false }))]);
     return h('div', {}, h('div', { class: 'row', style: 'margin-bottom:12px' },
-      h('button', { class: 'btn primary', onclick: () => run(async () => { await rpc('clinicos_check_in', { p_clinic: c, p_branch: b }); draw(); }, 'تم تسجيل الحضور') }, '✅ حضور'),
-      h('button', { class: 'btn', onclick: () => run(async () => { await rpc('clinicos_check_out', { p_clinic: c }); draw(); }, 'تم تسجيل الانصراف') }, '🚪 انصراف'),
-      h('button', { class: 'btn', onclick: () => leaveForm(null) }, '🌴 طلب إجازة')),
+      h('button', { class: 'btn primary', onclick: () => run(async () => { await punch('in', c, b); draw(); }, 'تم تسجيل الحضور') }, '✅ حضور'),
+      h('button', { class: 'btn', onclick: () => run(async () => { await punch('out', c, b); draw(); }, 'تم تسجيل الانصراف') }, '🚪 انصراف'),
+      h('button', { class: 'btn', onclick: () => leaveForm(null) }, '🌴 طلب إجازة / إذن')),
+      h('p', { class: 'muted', style: 'font-size:13px' }, 'لو العيادة طالبة كود QR: امسح الكود المعلّق في العيادة بكاميرا الموبايل. لو اتأخرت أو هتمشي بدري بإذن، اطلب "إذن تأخير" أو "إذن انصراف مبكر" عشان ما يتخصمش.'),
       h('h3', {}, 'آخر 31 يوم'), table([{ t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'حضور', f: (r) => tm(r.check_in) }, { t: 'انصراف', f: (r) => tm(r.check_out) },
-        { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تأخير', f: (r) => r.late_minutes ? r.late_minutes + ' د' : '' }], att),
-      h('h3', {}, 'طلبات الإجازة'), leaveTable(lv));
+        { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تأخير', f: (r) => r.late_minutes ? r.late_minutes + ' د' : '' },
+        { t: 'بدري', f: (r) => r.early_minutes ? r.early_minutes + ' د' : '' }, { t: 'إضافي', f: (r) => r.overtime_minutes ? r.overtime_minutes + ' د' : '' }], att),
+      await myAdjustments(mine.id),
+      h('h3', {}, 'طلبات الإجازة والأذونات'), leaveTable(lv));
   }
-  const LK = { annual: 'اعتيادية', sick: 'مرضية', casual: 'عارضة', unpaid: 'بدون أجر', other: 'أخرى' };
-  const leaveForm = (empId) => formModal('طلب إجازة', [{ k: 'kind', t: 'النوع', type: 'select', options: Object.entries(LK) }, { k: 'from', t: 'من', type: 'date', req: true, value: today() },
+  const LK = { late_permission: 'إذن تأخير', early_permission: 'إذن انصراف مبكر', annual: 'اعتيادية', sick: 'مرضية', casual: 'عارضة', unpaid: 'بدون أجر', other: 'أخرى' };
+  const leaveForm = (empId) => formModal('طلب إجازة / إذن', [{ k: 'kind', t: 'النوع', type: 'select', options: Object.entries(LK) }, { k: 'from', t: 'من', type: 'date', req: true, value: today() },
     { k: 'to', t: 'إلى', type: 'date', req: true, value: today() }, { k: 'reason', t: 'السبب', type: 'textarea', full: true }],
     async (v) => { await rpc('clinicos_request_leave', { p_clinic: c, p_kind: v.kind, p_from: v.from, p_to: v.to, p_reason: v.reason || null, p_employee: empId }); toast('تم إرسال الطلب'); draw(); });
   const leaveTable = (rows, names = {}, manage = false) => table([
@@ -70,7 +74,7 @@ export async function hrPage() {
       box.replaceChildren(h('h3', {}, 'ملخص الشهر'), table([{ t: 'الموظف', k: 'full_name' }, { t: 'أيام حضور', k: 'present_days' }, { t: 'أيام تأخير', k: 'late_days' },
         { t: 'غياب', k: 'absent_days' }, { t: 'إجازات', k: 'leave_days' }, { t: 'دقائق تأخير', k: 'late_minutes' }, { t: 'ساعات عمل', k: 'worked_hours' }], sum),
         h('h3', {}, 'السجل اليومي'), table([{ t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'حضور', f: (r) => tm(r.check_in) },
-          { t: 'انصراف', f: (r) => tm(r.check_out) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'الطريقة', f: (r) => r.method === 'manual' ? 'يدوي' + (r.corrected ? ' (معدّل)' : '') : 'ذاتي' }], rows));
+          { t: 'انصراف', f: (r) => tm(r.check_out) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'الطريقة', f: (r) => r.method === 'manual' ? 'يدوي' + (r.corrected ? ' (معدّل)' : '') : (PROOF[r.proof] || 'ذاتي') + (r.check_in_dist_m != null ? ` (${r.check_in_dist_m} م)` : '') }], rows));
     };
     const es = await emps();
     const manual = h('button', { class: 'btn primary', onclick: () => formModal('تسجيل/تعديل حضور (يتطلب سببًا ويُسجل في المراجعة)', [
@@ -91,6 +95,7 @@ export async function hrPage() {
     return h('div', {}, h('button', { class: 'btn', style: 'margin-bottom:10px', onclick: () => formModal('إجازة لموظف', [{ k: 'e', t: 'الموظف', type: 'select', options: es.map((e) => [e.id, e.full_name]) }], async (v) => leaveForm(v.e), 'التالي') }, '＋ إجازة لموظف'),
       leaveTable(rows, names, true));
   }
+  async function adj() { return adjustmentsTab({ c, emps, draw }); }
   async function payroll() {
     const [runs, slips, es] = await Promise.all([q(sb.from('clinicos_payroll_runs').select('*').eq('clinic_id', c).order('period', { ascending: false })),
       q(sb.from('clinicos_payslips').select('*').eq('clinic_id', c)), emps()]);
@@ -104,6 +109,8 @@ export async function hrPage() {
     for (const r of runs) {
       const ss = slips.filter((s) => s.run_id === r.id); const net = ss.reduce((s, x) => s + +x.base_amount + +x.bonus - +x.deductions, 0);
       wrap.append(h('div', { class: 'card', style: 'margin-top:10px' }, h('div', { class: 'row' }, h('b', {}, 'مرتبات ' + r.period), statusBadge(r.status), h('span', { class: 'spacer' }), h('b', {}, money(r.approved_net ?? net)),
+        r.status === 'draft' ? h('button', { class: 'btn sm', onclick: () => run(async () => { const x = await rpc('clinicos_hr_apply_to_payroll', { p_run: r.id });
+          toast(`اتضاف إضافي ${money(x.overtime)} وخصومات ${money(x.deductions)} من البنود المؤكدة`); draw(); }) }, '⬇️ إضافة الخصومات والإضافي المؤكدة') : null,
         r.status === 'draft' ? h('button', { class: 'btn sm primary', onclick: () => run(async () => { await rpc('clinicos_approve_payroll', { p_run: r.id }); draw(); }, 'تم الاعتماد') }, 'اعتماد') : null,
         r.status === 'approved' ? h('button', { class: 'btn sm', onclick: () => formModal('تسجيل صرف المرتبات', [{ k: 'ref', t: 'مرجع الصرف (6 أحرف على الأقل)', req: true }], async (v) => { await rpc('clinicos_record_payroll_paid', { p_run: r.id, p_reference: v.ref }); draw(); }) }, 'تسجيل الصرف') : null),
         table([{ t: 'الموظف', f: (s) => names[s.employee_id] }, { t: 'الأساسي', f: (s) => money(s.base_amount) }, { t: 'مكافآت', f: (s) => money(s.bonus) }, { t: 'خصومات', f: (s) => money(s.deductions) },

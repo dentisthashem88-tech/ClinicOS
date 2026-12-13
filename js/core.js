@@ -37,11 +37,22 @@ const MSG = {
   'reason required': 'يجب كتابة السبب',
   'a reason (5+ characters) is required': 'يجب كتابة سبب (5 أحرف على الأقل)',
   'not an employee': 'حسابك غير مرتبط بملف موظف',
+  'scan the clinic QR code': '📷 امسح كود QR المعلّق في العيادة بكاميرا الموبايل، واضغط الرابط اللي يظهر',
+  'location required': '📍 لازم تسمح للبرنامج بمعرفة موقعك عشان تسجّل',
+  'you just checked in': 'سجلت حضورك من لحظات — الانصراف بعد دقيقتين على الأقل',
+  'set the branch location first': 'حدد موقع العيادة الأول قبل ما تفعّل شرط الموقع',
+  'owner only': 'القرار ده لمالك العيادة فقط',
+  'already in an approved payroll': 'البند ده دخل في مسير مرتبات معتمد ومينفعش يتعدّل',
+  'draft payroll required': 'المسير لازم يكون مسودة (قبل الاعتماد)',
+  'deductions exceed salary': 'الخصومات أكبر من مرتب أحد الموظفين — خفّضها الأول',
+  'invalid period': 'الفترة غير صحيحة (أقصى مدة شهرين)',
   'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة',
 };
 export function errText(e) {
   if (!e) return 'خطأ غير معروف';
   const m = e.message || String(e);
+  const far = m.match(/you are (\d+) m away from the clinic/);
+  if (far) return `📍 إنت بعيد عن العيادة بحوالي ${far[1]} متر — لازم تكون جوه العيادة عشان تسجّل`;
   for (const k in MSG) if (m.includes(k)) return MSG[k];
   return ERR[e.code] ? `${ERR[e.code]} (${m})` : m;
 }
