@@ -1,5 +1,6 @@
 import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st } from '../core.js';
 import { newPatient } from './patients.js';
+import { copyLink } from './onlineslots.js';
 import { clinicInfo, waComposer, reminderText, confirmText, sendAfterCare } from '../whatsapp.js';
 
 const NEXT = { scheduled: ['confirmed', 'checked_in', 'no_show'], confirmed: ['checked_in', 'no_show'], rescheduled: ['confirmed', 'checked_in'], checked_in: ['in_progress', 'completed'], in_progress: ['completed'] };
@@ -125,11 +126,12 @@ export async function appointmentsPage({ params }) {
     if (!reqs.length) return reqBox.replaceChildren();
     reqBox.replaceChildren(h('div', { class: 'card', style: 'border-inline-start:5px solid #14b8a6' }, h('h2', {}, `🌐 طلبات حجز أونلاين جديدة (${reqs.length})`),
       table([{ t: 'رقم', k: 'ref_no' }, { t: 'الاسم', k: 'full_name' }, { t: 'الموبايل', f: (r) => h('a', { href: 'tel:' + r.phone }, r.phone) }, { t: 'الموعد المطلوب', f: (r) => dt(r.requested_start) },
+        { t: 'الطبيب', f: (r) => r.doctor_id ? (docs.find((x) => x.doctor_id === r.doctor_id)?.label || 'طبيب') : '—' },
         { t: 'الخدمة', f: (r) => r.clinicos_services?.name || '—' }, { t: 'ملاحظات', f: (r) => r.notes || '' },
         { t: '', f: (r) => can('appointments.write') ? h('div', { class: 'row' },
           h('button', { class: 'btn sm primary', onclick: () => formModal('تأكيد حجز ' + r.full_name, [
             { k: 's', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(new Date(r.requested_start)) },
-            { k: 'doctor', t: 'الطبيب', type: 'select', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
+            { k: 'doctor', t: 'الطبيب', type: 'select', value: r.doctor_id || '', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
             await rpc('clinicos_confirm_booking', { p_request: r.id, p_starts_at: new Date(v.s).toISOString(), p_doctor: v.doctor || null });
             toast('تم تأكيد الحجز وإضافة المريض للمواعيد'); loadReqs(); load();
           }, 'تأكيد') }, '✔ تأكيد'),
@@ -143,6 +145,11 @@ export async function appointmentsPage({ params }) {
     h('button', { class: 'btn', onclick: () => shift(-1) }, '→'), dateInp, h('button', { class: 'btn', onclick: () => shift(1) }, '←'),
     h('button', { class: 'btn', onclick: () => { day = new Date(); day.setHours(0, 0, 0, 0); dateInp.value = day.toLocaleDateString('en-CA'); load(); } }, 'اليوم'),
     docSel, h('span', { class: 'spacer' }),
+    h('button', { class: 'btn', title: 'نسخ رابط الحجز الأونلاين', onclick: async () => {
+      const st0 = (await q(sb.from('clinicos_clinic_settings').select('booking_slug,online_booking_enabled').eq('clinic_id', state.clinic.clinic_id)))[0];
+      if (!st0?.online_booking_enabled || !st0.booking_slug) return toast('الحجز الأونلاين مش مفعّل — فعّله من الإعدادات', true);
+      copyLink(location.origin + location.pathname.replace(/index\.html$/, '') + 'book.html?c=' + st0.booking_slug);
+    } }, '🔗 نسخ رابط الحجز'),
     can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(null, load) }, '＋ حجز موعد') : null), h('div', { style: 'margin-top:12px' }, body)));
   await load();
   return wrap;

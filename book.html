@@ -46,22 +46,36 @@
       try { info = await rpc('clinicos_public_booking_info', { p_slug: slug }); } catch (e) { info = null; }
       if (!info?.ok) { app.replaceChildren(h('div', { class: 'card done' }, h('div', { class: 'big' }, '📅'), h('h2', {}, 'الحجز الأونلاين غير متاح'), h('p', { class: 'muted' }, 'تأكد من الرابط أو تواصل مع العيادة مباشرة.'))); return; }
       document.title = 'احجز موعدك — ' + info.name;
-      const sel = { branch: info.branches[0]?.id, service: '', date: null, time: null };
+      const sel = { branch: info.branches[0]?.id, service: '', doctor: '', date: null, time: null };
+      const sched = info.schedule || [];
+      const brSched = () => sched.filter((x) => x.branch === sel.branch);
+      const docBox = h('div', { class: 'step' });
       const daysBox = h('div', { class: 'days' }), slotsBox = h('div', { class: 'slots' });
       const head = h('div', { class: 'head' }, info.logo ? h('img', { src: info.logo }) : null, h('h1', {}, info.name),
         h('div', { class: 'muted' }, [info.address, info.phone ? '☎ ' + info.phone : null].filter(Boolean).join(' — ')));
       const form = h('div', { class: 'card' });
       const loadSlots = async () => {
         sel.time = null; slotsBox.replaceChildren(h('span', { class: 'muted' }, 'جارِ تحميل المواعيد…'));
-        const s = await rpc('clinicos_public_booking_slots', { p_slug: slug, p_branch: sel.branch, p_date: sel.date }).catch(() => []);
+        const s = await rpc('clinicos_public_booking_slots', { p_slug: slug, p_branch: sel.branch, p_date: sel.date, p_doctor: sel.doctor || null }).catch(() => []);
         slotsBox.replaceChildren(...(s.length ? s.map((t) => h('div', { class: 'slot', onclick: (e) => { sel.time = t; slotsBox.querySelectorAll('.slot').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); } }, ampm(t)))
           : [h('span', { class: 'muted' }, 'لا توجد مواعيد متاحة في هذا اليوم — جرّب يومًا آخر')]));
       };
+      const drawDocs = () => {
+        const ids = new Set(brSched().map((x) => x.doctor).filter(Boolean));
+        const list = (info.doctors || []).filter((x) => ids.has(x.id));
+        if (!list.length) { sel.doctor = ''; return docBox.replaceChildren(); }
+        if (sel.doctor && !ids.has(sel.doctor)) sel.doctor = '';
+        docBox.replaceChildren(h('b', {}, 'الطبيب'), h('div', { class: 'days' },
+          ...[{ id: '', name: 'أي طبيب متاح' }, ...list].map((x) => h('div', { class: 'day' + (sel.doctor === x.id ? ' sel' : ''), onclick: () => { sel.doctor = x.id; drawDocs(); drawDays(); loadSlots(); } }, x.id ? '👨‍⚕️ ' + x.name : '✨ ' + x.name))));
+      };
       const drawDays = () => {
         daysBox.replaceChildren();
+        const bs = brSched();
+        const okDays = bs.length ? new Set(bs.filter((x) => !sel.doctor || x.doctor === sel.doctor).map((x) => x.dow)) : new Set(info.work_days);
+        if (sel.date && !okDays.has(new Date(sel.date + 'T12:00').getDay())) sel.date = null;
         for (let i = 0; i < 21; i++) {
           const d = new Date(); d.setDate(d.getDate() + i);
-          if (!info.work_days.includes(d.getDay())) continue;
+          if (!okDays.has(d.getDay())) continue;
           const el = h('div', { class: 'day' + (iso(d) === sel.date ? ' sel' : ''), onclick: () => { sel.date = iso(d); drawDays(); loadSlots(); } },
             i === 0 ? 'اليوم' : i === 1 ? 'غدًا' : DAYN[d.getDay()], h('small', {}, d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' })));
           daysBox.append(el);
@@ -80,21 +94,21 @@
         if (!consent.checked) return toast('يرجى الموافقة على حفظ بياناتك لإتمام الحجز', true);
         submit.disabled = true;
         try {
-          const r = await rpc('clinicos_public_book', { p_slug: slug, p_branch: sel.branch, p_name: name.value.trim(), p_phone: phone.value.replace(/[\s-]/g, ''), p_date: sel.date, p_time: sel.time, p_service: sel.service || null, p_notes: notes.value.trim() || null, p_consent: consent.checked });
+          const r = await rpc('clinicos_public_book', { p_slug: slug, p_branch: sel.branch, p_name: name.value.trim(), p_phone: phone.value.replace(/[\s-]/g, ''), p_date: sel.date, p_time: sel.time, p_service: sel.service || null, p_notes: notes.value.trim() || null, p_consent: consent.checked, p_doctor: sel.doctor || null });
           app.replaceChildren(head, h('div', { class: 'card done' }, h('div', { class: 'big' }, '✅'), h('h2', {}, 'تم استلام طلب الحجز'),
-            h('p', {}, 'رقم الطلب: ', h('b', {}, '#' + r.ref)), h('p', {}, new Date(r.starts_at).toLocaleString('ar-EG', { dateStyle: 'full', timeStyle: 'short' })),
+            h('p', {}, 'رقم الطلب: ', h('b', {}, '#' + r.ref)), h('p', {}, new Date(r.starts_at).toLocaleString('ar-EG', { dateStyle: 'full', timeStyle: 'short' })), r.doctor ? h('p', {}, '👨‍⚕️ مع ', h('b', {}, r.doctor)) : null,
             h('p', { class: 'muted' }, 'ستتواصل معك العيادة لتأكيد الموعد. سيصلك تذكير قبل الموعد.'),
             info.phone ? h('a', { class: 'btn', href: 'tel:' + info.phone }, '☎ اتصل بالعيادة') : null));
         } catch (e) { toast(errText(e), true); submit.disabled = false; if (String(e?.message).includes('slot')) loadSlots(); }
       } }, 'تأكيد الحجز');
       form.append(
-        info.branches.length > 1 ? h('div', { class: 'step' }, h('b', {}, 'الفرع'), h('select', { onchange: (e) => { sel.branch = e.target.value; loadSlots(); } }, info.branches.map((b) => h('option', { value: b.id }, b.name)))) : null,
+        info.branches.length > 1 ? h('div', { class: 'step' }, h('b', {}, 'الفرع'), h('select', { onchange: (e) => { sel.branch = e.target.value; drawDocs(); drawDays(); loadSlots(); } }, info.branches.map((b) => h('option', { value: b.id }, b.name)))) : null,
         info.services.length ? h('div', { class: 'step' }, h('b', {}, 'الخدمة (اختياري)'), h('select', { onchange: (e) => { sel.service = e.target.value; } }, h('option', { value: '' }, '— كشف / استشارة —'), info.services.map((s) => h('option', { value: s.id }, s.name)))) : null,
-        h('div', { class: 'step' }, h('b', {}, 'اليوم'), daysBox), h('div', { class: 'step' }, h('b', {}, 'الوقت'), slotsBox),
+        docBox, h('div', { class: 'step' }, h('b', {}, 'اليوم'), daysBox), h('div', { class: 'step' }, h('b', {}, 'الوقت'), slotsBox),
         h('div', { class: 'step' }, h('b', {}, 'بياناتك'), h('div', { style: 'display:grid;gap:8px' }, name, phone, notes)),
         info.note ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, info.note) : null, consentBox, submit);
       app.replaceChildren(head, form, h('p', { class: 'muted', style: 'text-align:center;font-size:12px' }, 'مدعوم بواسطة ClinicOS · ', h('a', { href: 'privacy.html', target: '_blank' }, 'الخصوصية')));
-      drawDays(); if (!sel.branch) return; loadSlots();
+      drawDocs(); drawDays(); if (!sel.branch) return; if (sel.date) loadSlots(); else slotsBox.replaceChildren(h('span', { class: 'muted' }, 'لا توجد مواعيد متاحة حاليًا'));
     }
     main();
   </script>

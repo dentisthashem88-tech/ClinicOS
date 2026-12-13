@@ -1,5 +1,6 @@
 import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge } from '../core.js';
 import { branchCheckinCard, hrPolicyCard } from './attendance.js';
+import { onlineSlotsCard, copyLink } from './onlineslots.js';
 
 export async function settingsPage() {
   const c = state.clinic.clinic_id;
@@ -49,10 +50,12 @@ export async function settingsPage() {
             const v = formData(bf); v.work_days = [...daysBox.querySelectorAll('input:checked')].map((i) => +i.value);
             await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: v }); draw();
           }, 'تم الحفظ') }, 'حفظ'),
-          s.online_booking_enabled && s.booking_slug ? h('input', { readonly: true, value: bookUrl, style: 'direction:ltr;max-width:420px', onclick: (e) => { e.target.select(); navigator.clipboard?.writeText(bookUrl); toast('تم نسخ رابط الحجز'); } }) : null,
+          s.online_booking_enabled && s.booking_slug ? h('button', { class: 'btn primary', onclick: () => copyLink(bookUrl) }, '📋 نسخ الرابط') : null,
+          s.online_booking_enabled && s.booking_slug ? h('input', { readonly: true, value: bookUrl, style: 'direction:ltr;max-width:420px', onclick: (e) => { e.target.select(); copyLink(bookUrl); } }) : null,
           s.online_booking_enabled && s.booking_slug ? h('a', { class: 'btn', href: bookUrl, target: '_blank' }, 'فتح الصفحة') : null,
           s.online_booking_enabled && s.booking_slug ? h('a', { class: 'btn', target: '_blank', href: 'https://wa.me/?text=' + encodeURIComponent('احجز موعدك في ' + (s.display_name || state.clinic.clinic_name) + ' أونلاين: ' + bookUrl) }, '💬 مشاركة') : null),
         h('p', { class: 'muted' }, 'ضع الرابط في صفحة فيسبوك وانستجرام وبروفايل واتساب للعيادة.')),
+      await onlineSlotsCard(draw),
       h('div', { class: 'card' }, h('h2', {}, 'بيانات العيادة'), h('p', {}, 'كود العيادة: ', badge(state.clinic.clinic_code || '—', 'info'), ' · الاشتراك: ', statusBadge(sub?.status || '—'), ' حتى ', sub?.expires_at ? new Date(sub.expires_at).toLocaleDateString('ar-EG') : '—'),
         f, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => run(async () => {
           const v = formData(f);
