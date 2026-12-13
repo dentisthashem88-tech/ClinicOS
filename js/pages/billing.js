@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText, badge, members } from '../core.js';
 import { setTitle } from '../app.js';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
@@ -74,6 +74,17 @@ export async function invoicePage({ id, refresh }) {
   const reversed = new Set(revs.map((r) => r.payment_id));
   const total = items.reduce((s, i) => s + i.quantity * i.unit_price, 0);
   const draft = inv.status === 'draft';
+  // contract split + documents checklist
+  const covId = items.find((i) => i.coverage_id)?.coverage_id;
+  const [payer, ppl, est, docs, checks] = await Promise.all([
+    rpc('clinicos_patient_payer', { p_patient: inv.patient_id }).catch(() => null), members().catch(() => []),
+    covId ? rpc('clinicos_invoice_coverage_estimate', { p_invoice: id, p_coverage: covId }).catch(() => null) : null,
+    covId ? q(sb.from('clinicos_patient_coverages').select('contract_id').eq('id', covId)).then((r) => r[0] ? q(sb.from('clinicos_contract_documents').select('*').eq('contract_id', r[0].contract_id).order('sort')) : []).catch(() => []) : [],
+    covId ? q(sb.from('clinicos_invoice_document_checks').select('*').eq('invoice_id', id)).catch(() => []) : []]);
+  const who = (u) => { const m = ppl.find((x) => x.user_id === u); return m ? (m.full_name || m.email) : '—'; };
+  const insPaid = pays.filter((p) => !reversed.has(p.id) && p.method === 'insurance').reduce((s, p) => s + +p.amount, 0);
+  const selfPaid = pays.filter((p) => !reversed.has(p.id) && p.method !== 'insurance').reduce((s, p) => s + +p.amount, 0);
+  const patientDue = est ? Math.max(0, +est.patient_share - selfPaid) : null;
   const actions = h('div', { class: 'row' });
   if (draft && can('billing.write')) {
     const svc = await services().catch(() => []);
@@ -87,7 +98,7 @@ export async function invoicePage({ id, refresh }) {
       h('button', { class: 'btn primary', onclick: () => run(async () => { await rpc('clinicos_issue_invoice', { p_invoice: id }); refresh(); }, 'تم إصدار الفاتورة') }, '✔ إصدار الفاتورة'));
   }
   if (['issued', 'part_paid'].includes(inv.status) && can('payments.record')) actions.append(h('button', { class: 'btn primary', onclick: () => formModal('تسجيل دفعة', [
-    { k: 'amount', t: 'المبلغ', type: 'number', req: true, step: '0.01', value: bal?.balance ?? bal?.outstanding ?? '' },
+    { k: 'amount', t: est ? `المبلغ (المطلوب من المريض ${money(patientDue)} — الباقي على التعاقد)` : 'المبلغ', type: 'number', req: true, step: '0.01', value: patientDue ?? bal?.balance ?? bal?.outstanding ?? '' },
     { k: 'method', t: 'طريقة الدفع', type: 'select', options: METHODS }, { k: 'ref', t: 'رقم مرجعي (إيصال/تحويل)', full: true }],
     async (v) => { await rpc('clinicos_record_invoice_payment', { p_invoice: id, p_amount: +v.amount, p_method: v.method, p_reference: v.ref || ('CASH-' + Date.now()) }); toast('تم تسجيل الدفعة'); refresh(); }) }, '💵 تسجيل دفعة'));
   if (inv.status !== 'draft' && can('claims.manage')) actions.append(h('button', { class: 'btn', onclick: async () => {
@@ -109,7 +120,29 @@ export async function invoicePage({ id, refresh }) {
       h('div', { class: 'card stat' }, h('div', { class: 'v' }, money(total)), h('div', { class: 'l' }, 'إجمالي الفاتورة')),
       h('div', { class: 'card stat' }, h('div', { class: 'v' }, money(bal?.paid ?? pays.filter((p) => !reversed.has(p.id)).reduce((s, p) => s + +p.amount, 0))), h('div', { class: 'l' }, 'المدفوع')),
       h('div', { class: 'card stat' }, h('div', { class: 'v' }, money(bal?.balance ?? bal?.outstanding ?? null)), h('div', { class: 'l' }, 'المتبقي'))),
-    h('div', { class: 'card' }, h('h2', {}, 'البنود'), table([{ t: 'الوصف', k: 'description' }, { t: 'الكمية', k: 'quantity' }, { t: 'السعر', f: (r) => money(r.unit_price) }, { t: 'الإجمالي', f: (r) => money(r.quantity * r.unit_price) }], items, 'لا توجد بنود — أضف خدمة')),
+    est ? h('div', { class: 'grid g3' },
+      h('div', { class: 'card stat' }, h('div', { class: 'v', style: 'color:#0f766e' }, money(est.payer_share)), h('div', { class: 'l' }, 'على التعاقد' + (payer ? ' (' + payer.payer + ')' : '') + (insPaid ? ' — اتدفع ' + money(insPaid) : ''))),
+      h('div', { class: 'card stat' }, h('div', { class: 'v' }, money(est.patient_share)), h('div', { class: 'l' }, 'على المريض')),
+      h('div', { class: 'card stat' }, h('div', { class: 'v', style: patientDue ? 'color:#b42318' : '' }, money(patientDue)), h('div', { class: 'l' }, 'لسه على المريض'))) : null,
+    docs.length ? h('div', { class: 'card' }, h('h2', {}, '📋 الأوراق المطلوبة للتعاقد'),
+      ...docs.map((dc) => h('label', { class: 'row', style: 'gap:8px;padding:4px 0' }, h('input', { type: 'checkbox', style: 'width:auto', checked: checks.some((c) => c.document_id === dc.id),
+        disabled: !(can('billing.write') || can('claims.manage')),
+        onchange: (e) => run(async () => { await rpc('clinicos_set_invoice_document', { p_invoice: id, p_document: dc.id, p_checked: e.target.checked }); }, e.target.checked ? 'اتعلّم ✓' : 'اتشال') }),
+        dc.name, dc.required ? badge('مطلوب', 'warn') : badge('اختياري', ''))),
+      h('p', { class: 'muted', style: 'font-size:12px' }, 'مينفعش تعمل مطالبة للتعاقد غير لما كل الأوراق المطلوبة تتعلّم.')) : null,
+    h('div', { class: 'card' }, h('h2', {}, 'البنود'), table([{ t: 'الوصف', k: 'description' }, { t: 'الطبيب', f: (r) => r.performed_by ? who(r.performed_by) : '—' }, { t: 'العدد', k: 'quantity' },
+      { t: 'السعر', f: (r) => money((r.list_price ?? r.unit_price) * r.quantity) },
+      { t: 'الخصم', f: (r) => +r.discount_amount ? h('span', {}, h('b', { style: 'color:#b42318' }, '− ' + money(r.discount_amount)), r.discount_note ? h('div', { class: 'muted', style: 'font-size:12px' }, r.discount_note) : '') : '—' },
+      { t: 'الصافي', f: (r) => h('b', {}, money(r.quantity * r.unit_price)) },
+      { t: 'على', f: (r) => {
+        const lab = r.coverage_id ? badge('🤝 التعاقد', 'info') : badge('المريض', '');
+        if (!draft || !payer || !can('billing.write')) return lab;
+        return h('button', { class: 'btn sm', title: 'تحويل', onclick: () => run(async () => { await rpc('clinicos_update_visit_item', { p_item: r.id, p_discount_amount: null, p_discount_note: null, p_on_contract: !r.coverage_id, p_doctor: null }); refresh(); }, r.coverage_id ? 'اتحولت على المريض' : 'اتحولت على التعاقد') }, lab, ' ⇄');
+      } },
+      { t: '', f: (r) => draft && can('billing.write') ? h('button', { class: 'btn sm', onclick: () => formModal('خصم على ' + r.description, [
+        { k: 'd', t: `الخصم (السعر ${money((r.list_price ?? r.unit_price) * r.quantity)})`, type: 'number', step: 'any', min: 0, value: r.discount_amount }, { k: 'n', t: 'السبب', full: true, value: r.discount_note || '' }],
+        async (v) => { await rpc('clinicos_update_visit_item', { p_item: r.id, p_discount_amount: +v.d || 0, p_discount_note: v.n || null, p_on_contract: null, p_doctor: null }); refresh(); }) }, 'خصم') : '' }],
+      items, 'لا توجد بنود — أضف خدمة')),
     h('div', { class: 'card' }, h('h2', {}, 'المدفوعات'), table([{ t: 'التاريخ', f: (r) => dt(r.created_at) }, { t: 'المبلغ', f: (r) => money(r.amount) }, { t: 'الطريقة', f: (r) => (METHODS.find((m) => m[0] === r.method) || [0, r.method])[1] },
       { t: 'المرجع', k: 'reference' }, { t: '', f: (r) => reversed.has(r.id) ? statusBadge('void') : can('payments.reverse') ? h('button', { class: 'btn sm danger', onclick: () => confirmReason('عكس الدفعة', async (rs) => { await rpc('clinicos_reverse_invoice_payment', { p_payment: r.id, p_reason: rs }); refresh(); }) }, 'عكس') : '' }], pays, 'لا توجد مدفوعات')));
 }

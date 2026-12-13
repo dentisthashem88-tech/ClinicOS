@@ -3,6 +3,7 @@ import { setTitle, go } from '../app.js';
 import { consentFormHtml } from '../legal.js';
 import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js';
 import { bookAppointment } from './appointments.js';
+import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js';
 
 export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },
@@ -54,13 +55,20 @@ const CONSENT_FIELD = { k: 'consent_method', t: '✅ موافقة المريض �
   options: [['', '— اختر —'], ['paper', CONSENT_AR.paper], ['verbal', CONSENT_AR.verbal]] };
 export const printConsent = (p = {}) => printDoc('إقرار موافقة ' + (p.full_name || ''), consentFormHtml(p));
 
-export function newPatient(after) {
-  const fields = [...PATIENT_FIELDS(), CONSENT_FIELD,
+export async function newPatient(after) {
+  const ch = await rpc('clinicos_contract_choices', { p_clinic: state.clinic.clinic_id }).catch(() => []);
+  const payerFields = ch.length ? [
+    { k: '_payer', t: 'نوع المريض', type: 'select', full: true, options: [['', '🏥 مريض عيادة (بيدفع بنفسه)'], ...ch.map((c) => [c.contract_id, '🤝 تعاقد: ' + c.label + ' — تغطية ' + c.coverage_percent + '%'])] },
+    { k: '_member', t: 'رقم العضوية / الكارنيه (لمريض التعاقد)' }] : [];
+  const fields = [...PATIENT_FIELDS(), ...payerFields, CONSENT_FIELD,
     { full: true, node: h('div', { class: 'muted', style: 'font-size:13px' }, 'وفقًا لقانون حماية البيانات، لا يُفتح ملف المريض إلا بعد موافقته. ',
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); printConsent(); } }, '🖨️ اطبع نموذج الإقرار'), ' ليوقّعه المريض، أو اختر «موافقة شفهية» إذا وافق شفهيًا أمامك.') }];
   formModal('مريض جديد', fields, async (v) => {
-    const id = await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: state.branch.id, p_data: v });
-    toast('تم تسجيل المريض');
+    const { _payer, _member, ...data } = v;
+    const id = await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: state.branch.id, p_data: data });
+    if (_payer) await rpc('clinicos_link_patient_contract', { p_patient: id, p_contract: _payer, p_member: _member || null, p_relation: 'self', p_valid_to: null })
+      .catch((e) => toast('اتسجل المريض، بس الربط بالتعاقد ما تمش: ' + errText(e), true));
+    toast(_payer ? 'تم تسجيل المريض كمريض تعاقد' : 'تم تسجيل المريض');
     if (after) after(id); else go('patient/' + id);
   });
 }
@@ -76,6 +84,7 @@ export async function patientPage({ id, params }) {
     ['chart', 'رسم الأسنان', mod('dental_chart') && can('clinical.read'), chartTab],
     ['plans', 'خطط العلاج', mod('treatment_plans') && (can('clinical.read') || can('billing.read')), plansTab],
     ['visits', 'الزيارات والكشف', mod('clinical_notes') && (can('clinical.read') || can('clinical.write')), visitsTab],
+    ['charges', '💵 الخدمات والحساب', mod('billing') && (can('clinical.write') || can('billing.read')), chargesTab],
     ['appts', 'المواعيد', mod('appointments') && can('appointments.read'), apptsTab],
     ['bills', 'الفواتير', mod('billing') && can('billing.read'), billsTab],
     ['files', 'الأشعة والملفات', mod('patients') && can('patients.read'), filesTab],
@@ -89,9 +98,11 @@ export async function patientPage({ id, params }) {
     body.replaceChildren(h('div', { class: 'empty' }, 'جارِ التحميل…'));
     try { body.replaceChildren(await tabs.find((t) => t[0] === cur)[3](p, draw)); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
+  const payerSlot = h('span', {});
+  if (mod('billing') || mod('insurance')) payerOf(p).then((py) => payerSlot.replaceChildren(' ', payerBadge(py))).catch(() => {});
   const header = h('div', { class: 'card' }, h('div', { class: 'row' },
     h('div', {}, h('b', { style: 'font-size:18px' }, p.full_name), ' ', badge('ملف ' + p.file_number, 'info'), ' ',
-      p.consent_withdrawn_at ? badge('⛔ سحب الموافقة', 'bad') : p.consent_at ? badge('✅ موافقة مسجلة', 'ok') : badge('⚠️ بدون موافقة مسجلة', 'warn'),
+      p.consent_withdrawn_at ? badge('⛔ سحب الموافقة', 'bad') : p.consent_at ? badge('✅ موافقة مسجلة', 'ok') : badge('⚠️ بدون موافقة مسجلة', 'warn'), payerSlot,
       h('div', { class: 'muted' }, [p.phone, p.gender === 'male' ? 'ذكر' : p.gender === 'female' ? 'أنثى' : null, age(p.date_of_birth) != null ? age(p.date_of_birth) + ' سنة' : null].filter(Boolean).join(' · '))),
     h('span', { class: 'spacer' }),
     can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(p, () => { cur = 'appts'; draw(); }) }, '📅 حجز موعد') : null,
@@ -301,6 +312,7 @@ async function visitsTab(p, redraw) {
       specialty_id: v.specialty || null, note: v.note, examination: v.examination || null, prescription: v.prescription || null, follow_up: v.follow_up || null }));
     toast('تم حفظ الزيارة'); redraw();
   }) }, '＋ زيارة جديدة'));
+  if (mod('billing') && can('clinical.write')) wrap.append(' ', h('button', { class: 'btn', onclick: async () => addServiceModal(p, await payerOf(p), () => toast('تقدر تشوف كل الخدمات في تبويب «💵 الخدمات والحساب»')) }, '💵 خدمة اتعملت'));
   if (!notes.length) wrap.append(h('div', { class: 'empty' }, can('clinical.read') ? 'لا توجد زيارات مسجلة' : 'لا تملك صلاحية عرض الملاحظات الطبية'));
   for (const n of notes) wrap.append(h('div', { class: 'card', style: 'margin-top:10px' },
     h('div', { class: 'muted' }, dt(n.created_at)), h('p', {}, h('b', {}, 'التشخيص: '), n.note),
@@ -331,19 +343,9 @@ async function billsTab(p) {
 async function coverageTab(p, redraw) {
   const covs = await q(sb.from('clinicos_patient_coverages').select('*, clinicos_payer_contracts(reference, default_coverage_percent, clinicos_payers(name, kind))').eq('patient_id', p.id));
   const wrap = h('div', {});
-  if (can('insurance.manage')) wrap.append(h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: async () => {
-    const cts = await q(sb.from('clinicos_payer_contracts').select('id, reference, clinicos_payers(name)').eq('clinic_id', p.clinic_id).eq('status', 'active'));
-    if (!cts.length) return toast('لا توجد تعاقدات نشطة — أضفها من صفحة التعاقدات', true);
-    formModal('ربط المريض بتعاقد', [
-      { k: 'contract', t: 'التعاقد', type: 'select', req: true, full: true, options: cts.map((c) => [c.id, c.clinicos_payers.name + (c.reference ? ' — ' + c.reference : '')]) },
-      { k: 'member', t: 'رقم العضوية / الكارنيه' },
-      { k: 'relation', t: 'صلة القرابة', type: 'select', options: [['self', 'العضو نفسه'], ['spouse', 'زوج/زوجة'], ['child', 'ابن/ابنة'], ['parent', 'والد/والدة'], ['other', 'أخرى']] },
-      { k: 'from', t: 'ساري من', type: 'date', value: new Date().toISOString().slice(0, 10) }, { k: 'to', t: 'ساري حتى', type: 'date' },
-    ], async (v) => {
-      await q(sb.from('clinicos_patient_coverages').insert({ clinic_id: p.clinic_id, patient_id: p.id, contract_id: v.contract, member_number: v.member || null, relation: v.relation, valid_from: v.from, valid_to: v.to || null }));
-      toast('تم الربط'); redraw();
-    });
-  } }, '＋ ربط بتعاقد'));
+  const payer = await payerOf(p);
+  if (can('patients.write') || can('insurance.manage')) wrap.append(h('div', { class: 'row', style: 'gap:8px;margin-bottom:10px' }, payerBadge(payer),
+    h('button', { class: 'btn ' + (payer ? '' : 'primary'), onclick: () => changePayer(p, payer, redraw) }, payer ? '↩️ تحويل لمريض عيادة' : '🤝 ربط بتعاقد')));
   wrap.append(table([{ t: 'الجهة', f: (r) => r.clinicos_payer_contracts?.clinicos_payers?.name }, { t: 'التغطية', f: (r) => r.clinicos_payer_contracts?.default_coverage_percent + '%' },
     { t: 'رقم العضوية', k: 'member_number' }, { t: 'ساري حتى', f: (r) => d(r.valid_to) }, { t: 'الحالة', f: (r) => badge(r.active ? 'نشط' : 'موقوف', r.active ? 'ok' : 'bad') }], covs, 'لا توجد تغطية تأمينية'));
   return wrap;
