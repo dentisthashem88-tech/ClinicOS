@@ -135,7 +135,7 @@ export async function hrPage() {
   async function comm() {
     const [mem, comps, earns] = await Promise.all([members(), q(sb.from('clinicos_compensation').select('*').eq('clinic_id', c)),
       q(sb.from('clinicos_doctor_earnings').select('*, clinicos_invoice_items(description, quantity, unit_price)').eq('clinic_id', c).order('recorded_at', { ascending: false }).limit(300))]);
-    const docs = mem.filter((m) => ['doctor', 'medical_manager', 'deputy_owner'].includes(m.role) && m.active);
+    const docs = mem.filter((m) => m.active && (['doctor', 'medical_manager'].includes(m.role) || (['owner', 'deputy_owner'].includes(m.role) && (m.user_id !== state.user.id || state.clinic.practices))));
     const name = (u) => { const m = mem.find((x) => x.user_id === u); return m ? (m.full_name || m.email) : '—'; };
     const MODEL = { percent: 'نسبة', fixed: 'مبلغ ثابت', mixed: 'نسبة + ثابت' };
     const isOwner = state.clinic.role === 'owner';
@@ -155,7 +155,28 @@ export async function hrPage() {
         { k: 'doc', t: 'الطبيب المنفذ', type: 'select', req: true, full: true, options: docs.map((m) => [m.user_id, m.full_name || m.email]) }],
         async (v) => { const amt = await rpc('clinicos_record_doctor_earning', { p_invoice_item: v.item, p_doctor: v.doc }); toast('تم تسجيل عمولة ' + money(amt)); draw(); });
     };
+    // ---- monthly summary per doctor (owner / payroll) ----
+    let rm = today().slice(0, 7);
+    const repBox = h('div', {});
+    const loadRep = async () => {
+      const end = new Date(+rm.slice(0, 4), +rm.slice(5, 7), 0).getDate();
+      const r = await rpc('clinicos_doctor_earnings_report', { p_clinic: c, p_from: rm + '-01', p_to: rm + '-' + String(end).padStart(2, '0') });
+      const ds = r.doctors || [], tot = ds.reduce((a, x) => ({ rev: a.rev + +x.revenue, share: a.share + +x.share, paid: a.paid + +x.paid, unpaid: a.unpaid + +x.unpaid }), { rev: 0, share: 0, paid: 0, unpaid: 0 });
+      const pct = (v) => +r.collected ? Math.round(+v / +r.collected * 100) + '%' : '—';
+      repBox.replaceChildren(
+        h('div', { class: 'grid g4', style: 'margin:8px 0' },
+          ...[['المحصّل في العيادة', money(r.collected)], ['إيراد خدمات الأطباء', money(tot.rev)], ['نصيب الأطباء', money(tot.share)], ['لسه للأطباء', money(tot.unpaid)]]
+            .map(([l, v]) => h('div', { class: 'card stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l)))),
+        table([{ t: 'الطبيب', k: 'name' }, { t: 'خدمات', k: 'services' }, { t: 'دخّل للعيادة', f: (x) => h('b', {}, money(x.revenue)) }, { t: 'من المحصّل', f: (x) => pct(x.revenue) },
+          { t: 'نصيبه', f: (x) => money(x.share) }, { t: 'نصيب العيادة', f: (x) => money(x.clinic_share) }, { t: 'اتصرف له', f: (x) => money(x.paid) },
+          { t: 'الباقي له (الشهر)', f: (x) => h('b', { style: +x.unpaid ? 'color:#b42318' : '' }, money(x.unpaid)) }, { t: 'الباقي له (إجمالي)', f: (x) => money(x.unpaid_all_time) }],
+          ds, 'مفيش عمولات متسجلة في الشهر ده'),
+        h('p', { class: 'muted', style: 'font-size:12px' }, '«دخّل للعيادة» = قيمة الخدمات المدفوعة اللي اتسجلت عليها عمولة للطبيب ده. «من المحصّل» = نسبتها من كل الفلوس اللي دخلت العيادة في الشهر.'));
+    };
+    const rmI = h('input', { type: 'month', value: rm, style: 'width:auto', onchange: (e) => { rm = e.target.value; loadRep(); } });
+    await loadRep().catch((e) => repBox.replaceChildren(h('div', { class: 'empty' }, errText(e))));
     return h('div', {},
+      h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('h3', { style: 'margin:0' }, '📊 حسابات الأطباء في الشهر'), h('span', { class: 'spacer' }), rmI), repBox,
       h('h3', {}, 'نظام العمولة لكل طبيب (فرع ' + state.branch.name + ')'),
       table([{ t: 'الطبيب', f: (m) => m.full_name || m.email }, { t: 'الطريقة', f: (m) => MODEL[comps.find((x) => x.user_id === m.user_id && x.branch_id === b)?.model] || 'غير محدد' },
         { t: 'النسبة', f: (m) => { const x = comps.find((y) => y.user_id === m.user_id && y.branch_id === b); return x ? x.percentage + '%' : '—'; } },

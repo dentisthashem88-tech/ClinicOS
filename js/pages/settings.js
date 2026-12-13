@@ -58,6 +58,12 @@ export async function settingsPage() {
           const v = formData(f);
           await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { ...v, reminder_hours: v.reminder_hours.split(',').map((x) => +x.trim()).filter(Boolean) } });
         }, 'تم الحفظ') }, 'حفظ')),
+      ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ دورك في العيادة'),
+        h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!state.clinic.practices, style: 'width:auto',
+          onchange: (e) => run(async () => { await rpc('clinicos_set_practices', { p_clinic: c, p_on: e.target.checked }); state.clinic.practices = e.target.checked; location.reload(); },
+            e.target.checked ? 'بقيت تظهر كطبيب في المواعيد والعمولات' : 'مش هتظهر كطبيب') }),
+          'أنا كمان بشتغل طبيب في العيادة (بكشف وبعالج مرضى)'),
+        h('p', { class: 'muted' }, 'لو مفعّلة: اسمك بيظهر في قائمة الأطباء عند حجز المواعيد، وتقدر تحدد لنفسك نسبة وتشوف صفحة «💰 حساباتي». لو مقفولة: إنت مالك وإداري بس.')) : null,
       state.clinic.role === 'owner' ? h('div', { class: 'card' }, h('h2', {}, '🔒 خصوصية المرضى بين الأطباء'),
         h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: s.doctors_own_patients_only !== false, style: 'width:auto',
           onchange: (e) => run(async () => { await rpc('clinicos_set_doctor_scope', { p_clinic: c, p_on: e.target.checked }); }, e.target.checked ? 'كل طبيب هيشوف مرضاه ومواعيده بس' : 'الأطباء هيشوفوا كل مرضى العيادة') }),
