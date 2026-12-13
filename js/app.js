@@ -13,6 +13,7 @@ import { hrPage } from './pages/hr.js';
 import { checkinPage } from './pages/attendance.js';
 import { myEarningsPage } from './pages/earnings.js';
 import { bell } from './notify.js';
+import { guidePage } from './pages/guide.js';
 navigator.serviceWorker?.addEventListener?.('message', (e) => { if (e.data?.type === 'push') window.__bellRefresh?.(); });
 import { staffPage } from './pages/staff.js';
 import { reportsPage } from './pages/reports.js';
@@ -46,6 +47,8 @@ const ROUTES = [
   { path: 'audit', t: 'سجل المراجعة', icon: '📜', perm: 'audit.read', mod: 'audit', page: auditPage },
   { path: 'settings', t: 'الإعدادات', icon: '⚙️', perm: 'settings.manage', page: settingsPage },
   { path: 'subscription', t: 'الاشتراك', icon: '💳', owner: true, page: subscriptionPage },
+  { sep: 'مساعدة' },
+  { path: 'guide', t: 'دليل الاستخدام', icon: '📘', page: guidePage },
 ];
 const allowed = (r) => {
   if (r.mod && !(state.clinic?.modules || []).includes(r.mod)) return false;
