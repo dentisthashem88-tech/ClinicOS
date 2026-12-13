@@ -11,6 +11,7 @@ import { expensesPage } from './pages/expenses.js';
 import { pricingPage } from './pages/pricing.js';
 import { hrPage } from './pages/hr.js';
 import { checkinPage } from './pages/attendance.js';
+import { myEarningsPage } from './pages/earnings.js';
 import { staffPage } from './pages/staff.js';
 import { reportsPage } from './pages/reports.js';
 import { messagesPage } from './pages/messages.js';
@@ -24,6 +25,7 @@ const ROUTES = [
   { path: 'appointments', t: 'المواعيد', icon: '📅', perm: 'appointments.read', mod: 'appointments', page: appointmentsPage },
   { path: 'patients', t: 'المرضى', icon: '🧑‍⚕️', perm: 'patients.read', mod: 'patients', page: patientsPage },
   { path: 'patient', hidden: true, perm: 'patients.read', page: patientPage },
+  { path: 'my-earnings', t: 'حساباتي', icon: '💰', doctor: true, page: myEarningsPage },
   { path: 'lab', t: 'المعمل والأشعة', icon: '🧪', perm: 'lab.read', mod: 'lab', page: labPage },
   { sep: 'المالية' },
   { path: 'billing', t: 'الفواتير', icon: '🧾', perm: 'billing.read', mod: 'billing', page: billingPage },
@@ -46,6 +48,7 @@ const ROUTES = [
 const allowed = (r) => {
   if (r.mod && !(state.clinic?.modules || []).includes(r.mod)) return false;
   if (r.owner) return ['owner', 'deputy_owner'].includes(state.clinic?.role);
+  if (r.doctor) return ['doctor', 'medical_manager', 'deputy_owner', 'owner'].includes(state.clinic?.role);
   return !r.perm || (Array.isArray(r.perm) ? r.perm.some(can) : can(r.perm));
 };
 
