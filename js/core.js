@@ -45,6 +45,14 @@ const MSG = {
   'already in an approved payroll': 'البند ده دخل في مسير مرتبات معتمد ومينفعش يتعدّل',
   'draft payroll required': 'المسير لازم يكون مسودة (قبل الاعتماد)',
   'deductions exceed salary': 'الخصومات أكبر من مرتب أحد الموظفين — خفّضها الأول',
+  'service not priced for invoice branch': 'الخدمة دي مالهاش سعر في الفرع ده — حدد سعرها من الإعدادات ← الخدمات',
+  'no active contract': 'المريض مش مربوط بتعاقد ساري',
+  'invalid discount': 'قيمة الخصم غير صحيحة (لازم تكون بين صفر وسعر الخدمة)',
+  'preauthorization number required': 'التعاقد ده محتاج رقم موافقة مسبقة',
+  'linked to a treatment plan item': 'البند ده جاي من خطة علاج — شيله من الخطة',
+  'invoice items locked after issuance': 'الفاتورة اتصدرت — مينفعش تعديل البنود',
+  'nothing covered by this contract': 'مفيش ولا خدمة في الفاتورة دي على التعاقد',
+  'contract or coverage not active': 'التعاقد أو تغطية المريض مش سارية',
   'employee has history': 'الملف ده عليه حضور أو مرتبات أو إجازات — استخدم "إيقاف" بدل الحذف عشان السجل يفضل محفوظ',
   'invalid period': 'الفترة غير صحيحة (أقصى مدة شهرين)',
   'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة',
@@ -52,6 +60,8 @@ const MSG = {
 export function errText(e) {
   if (!e) return 'خطأ غير معروف';
   const m = e.message || String(e);
+  const docs = m.match(/missing contract documents: (.+)/);
+  if (docs) return '📋 لازم تعلّم الأوراق المطلوبة الأول: ' + docs[1];
   const far = m.match(/you are (\d+) m away from the clinic/);
   if (far) return `📍 إنت بعيد عن العيادة بحوالي ${far[1]} متر — لازم تكون جوه العيادة عشان تسجّل`;
   for (const k in MSG) if (m.includes(k)) return MSG[k];

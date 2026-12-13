@@ -27,16 +27,49 @@ export async function insurancePage() {
             { k: 'ref', t: 'رقم/مرجع العقد' }, { k: 'cov', t: 'نسبة التغطية الافتراضية %', type: 'number', value: 100, min: 0 },
             { k: 'disc', t: 'خصم على الأسعار %', type: 'number', value: 0, min: 0 }, { k: 'limit', t: 'حد سنوي لكل مريض (اختياري)', type: 'number' },
             { k: 'from', t: 'يبدأ من', type: 'date', req: true, value: new Date().toISOString().slice(0, 10) }, { k: 'to', t: 'ينتهي في', type: 'date' },
+            { k: 'method', t: 'طريقة الحساب (إزاي بنحاسب التعاقد ده)', type: 'textarea', full: true, ph: 'مثال: 80% على النقابة و20% على المريض، المطالبة آخر كل شهر بكشف مجمّع، السداد خلال 45 يوم' },
+            { k: 'pre', t: 'محتاج موافقة مسبقة قبل الخدمة', type: 'checkbox' },
             { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true }],
             async (v) => { await q(sb.from('clinicos_payer_contracts').insert({ clinic_id: c, payer_id: p.id, reference: v.ref || null, default_coverage_percent: +v.cov, discount_percent: +v.disc || 0,
-              annual_limit_per_patient: v.limit ? +v.limit : null, starts_on: v.from, ends_on: v.to || null, notes: v.notes || null })); draw(); }) }, '＋ تعاقد')),
+              annual_limit_per_patient: v.limit ? +v.limit : null, starts_on: v.from, ends_on: v.to || null, notes: v.notes || null, accounting_method: v.method || null, requires_preauth: !!v.pre })); toast('تم — ضيف الأوراق المطلوبة من زرار «📋 الأوراق»'); draw(); }) }, '＋ تعاقد')),
         table([{ t: 'المرجع', f: (r) => r.reference || '—' }, { t: 'التغطية', f: (r) => r.default_coverage_percent + '%' }, { t: 'الخصم', f: (r) => r.discount_percent + '%' },
           { t: 'الحد السنوي', f: (r) => money(r.annual_limit_per_patient) }, { t: 'المدة', f: (r) => d(r.starts_on) + ' ← ' + (r.ends_on ? d(r.ends_on) : 'مفتوح') }, { t: 'الحالة', f: (r) => statusBadge(r.status) },
-          { t: '', f: (r) => h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => contractServices(r) }, 'تغطية الخدمات'),
+          { t: 'طريقة الحساب', f: (r) => h('span', { style: 'font-size:12px;white-space:pre-wrap' }, r.accounting_method || '—', r.requires_preauth ? h('div', {}, badge('موافقة مسبقة', 'warn')) : '') },
+          { t: '', f: (r) => h('div', { class: 'row', style: 'flex-wrap:wrap;gap:4px' }, h('button', { class: 'btn sm', onclick: () => contractServices(r) }, 'تغطية الخدمات'),
+            h('button', { class: 'btn sm', onclick: () => contractDocs(r) }, '📋 الأوراق'),
+            h('button', { class: 'btn sm', onclick: () => editContract(r) }, 'تعديل'),
             h('button', { class: 'btn sm', onclick: () => run(async () => { await q(sb.from('clinicos_payer_contracts').update({ status: r.status === 'active' ? 'suspended' : 'active' }).eq('id', r.id)); draw(); }) }, r.status === 'active' ? 'إيقاف' : 'تفعيل')) }],
           mine, 'لا توجد تعاقدات')));
     }
     return wrap;
+  }
+  function editContract(r) {
+    formModal('تعديل التعاقد', [
+      { k: 'ref', t: 'رقم/مرجع العقد', value: r.reference || '' }, { k: 'cov', t: 'نسبة التغطية %', type: 'number', value: r.default_coverage_percent, min: 0 },
+      { k: 'disc', t: 'خصم على الأسعار %', type: 'number', value: r.discount_percent, min: 0 }, { k: 'limit', t: 'حد سنوي لكل مريض', type: 'number', value: r.annual_limit_per_patient ?? '' },
+      { k: 'to', t: 'ينتهي في', type: 'date', value: r.ends_on || '' },
+      { k: 'method', t: 'طريقة الحساب', type: 'textarea', full: true, value: r.accounting_method || '' },
+      { k: 'pre', t: 'محتاج موافقة مسبقة قبل الخدمة', type: 'checkbox', value: r.requires_preauth },
+      { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true, value: r.notes || '' }],
+      async (v) => { await q(sb.from('clinicos_payer_contracts').update({ reference: v.ref || null, default_coverage_percent: +v.cov, discount_percent: +v.disc || 0, annual_limit_per_patient: v.limit === '' ? null : +v.limit,
+        ends_on: v.to || null, accounting_method: v.method || null, requires_preauth: !!v.pre, notes: v.notes || null }).eq('id', r.id)); toast('تم الحفظ'); draw(); });
+  }
+  async function contractDocs(ct) {
+    const list = h('div', {});
+    const load = async () => {
+      const rows = await q(sb.from('clinicos_contract_documents').select('*').eq('contract_id', ct.id).order('sort'));
+      list.replaceChildren(table([{ t: 'الورقة', k: 'name' }, { t: 'مطلوبة؟', f: (d) => h('input', { type: 'checkbox', style: 'width:auto', checked: d.required,
+          onchange: (e) => run(async () => { await q(sb.from('clinicos_contract_documents').update({ required: e.target.checked }).eq('id', d.id)); }) }) },
+        { t: '', f: (d) => h('button', { class: 'btn sm danger', onclick: () => run(async () => { await q(sb.from('clinicos_contract_documents').delete().eq('id', d.id)); load(); }) }, '✕') }],
+        rows, 'لسه مفيش أوراق — ضيف اللي التعاقد بيطلبه'));
+    };
+    const name = h('input', { placeholder: 'مثال: صورة الكارنيه / خطاب التحويل / روشتة الطبيب', style: 'flex:1' });
+    const add = () => run(async () => { if (!name.value.trim()) return; const n = (await q(sb.from('clinicos_contract_documents').select('id').eq('contract_id', ct.id))).length;
+      await q(sb.from('clinicos_contract_documents').insert({ clinic_id: c, contract_id: ct.id, name: name.value.trim(), required: true, sort: n + 1 })); name.value = ''; load(); });
+    await load();
+    formModal('📋 الأوراق المطلوبة — ' + (ct.reference || 'التعاقد'), [{ full: true, node: h('div', {},
+      h('div', { class: 'row', style: 'gap:6px' }, name, h('button', { class: 'btn primary', type: 'button', onclick: add }, '＋ إضافة')), h('div', { style: 'margin-top:8px' }, list),
+      h('p', { class: 'muted', style: 'font-size:12px' }, 'الأوراق «المطلوبة» بتظهر كقائمة علامات في فاتورة مريض التعاقد، ومينفعش تتعمل مطالبة غير لما تتعلّم كلها.')) }], async () => {}, 'تم');
   }
   async function contractServices(ct) {
     const [svc, rows] = await Promise.all([services(), q(sb.from('clinicos_payer_contract_services').select('*').eq('contract_id', ct.id))]);
