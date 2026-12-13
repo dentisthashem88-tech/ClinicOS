@@ -12,6 +12,8 @@ import { pricingPage } from './pages/pricing.js';
 import { hrPage } from './pages/hr.js';
 import { checkinPage } from './pages/attendance.js';
 import { myEarningsPage } from './pages/earnings.js';
+import { bell } from './notify.js';
+navigator.serviceWorker?.addEventListener?.('message', (e) => { if (e.data?.type === 'push') window.__bellRefresh?.(); });
 import { staffPage } from './pages/staff.js';
 import { reportsPage } from './pages/reports.js';
 import { messagesPage } from './pages/messages.js';
@@ -48,7 +50,7 @@ const ROUTES = [
 const allowed = (r) => {
   if (r.mod && !(state.clinic?.modules || []).includes(r.mod)) return false;
   if (r.owner) return ['owner', 'deputy_owner'].includes(state.clinic?.role);
-  if (r.doctor) return ['doctor', 'medical_manager', 'deputy_owner', 'owner'].includes(state.clinic?.role);
+  if (r.doctor) return ['doctor', 'medical_manager'].includes(state.clinic?.role) || (['owner', 'deputy_owner'].includes(state.clinic?.role) && !!state.clinic?.practices);
   return !r.perm || (Array.isArray(r.perm) ? r.perm.some(can) : can(r.perm));
 };
 
@@ -61,6 +63,7 @@ async function loadContext() {
   const savedC = localStorage.getItem('clinic'), savedB = localStorage.getItem('branch');
   state.clinic = state.contexts.find((c) => c.clinic_id === savedC) || state.contexts[0] || null;
   if (state.clinic) {
+    state.clinic.practices = await rpc('clinicos_my_practices', { p_clinic: state.clinic.clinic_id }).catch(() => false);
     const br = state.clinic.branches || [];
     state.branch = br.find((b) => b.id === savedB) || br.find((b) => b.status === 'active') || br[0] || null;
   }
@@ -98,7 +101,7 @@ function layout(route, content) {
   const main = h('main', { class: 'main' },
     h('div', { class: 'topbar' },
       h('div', { class: 'row' }, h('button', { class: 'btn menu-btn', onclick: (e) => { e.stopPropagation(); sidebar.classList.toggle('open'); } }, '☰'), h('h1', { id: 'page-title' }, route?.t || '')),
-      h('div', { class: 'ctx' }, clinicSel, branchSel, h('span', { class: 'badge info' }, ROLE_AR[state.clinic.role] || state.clinic.role))),
+      h('div', { class: 'ctx' }, bell(), clinicSel, branchSel, h('span', { class: 'badge info' }, ROLE_AR[state.clinic.role] || state.clinic.role))),
     !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
     (() => { const left = Math.ceil((new Date(state.clinic.subscription?.expires_at) - Date.now()) / 864e5);
       return writable() && left <= 7 && ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'alert' }, `⏰ اشتراكك ينتهي خلال ${left} يوم (${d(state.clinic.subscription.expires_at)}) — `, h('a', { href: '#/subscription' }, 'جدّد الآن')) : null; })(),
