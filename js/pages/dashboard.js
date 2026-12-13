@@ -1,4 +1,5 @@
 import { sb, state, can, h, q, rpc, money, tm, today, table, statusBadge, run, toast } from '../core.js';
+import { punch } from './attendance.js';
 
 export async function dashboardPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
@@ -21,6 +22,8 @@ export async function dashboardPage() {
   if (can('appointments.read')) tasks.push(sb.from('clinicos_booking_requests').select('id', { count: 'exact', head: true }).eq('branch_id', b).eq('status', 'new').then((r) => { online = r.count || 0; }));
   let joins = 0;
   if (can('staff.manage')) tasks.push(sb.from('clinicos_join_requests').select('id', { count: 'exact', head: true }).eq('clinic_id', c).eq('status', 'pending').then((r) => { joins = r.count || 0; }));
+  let myEmp = null;
+  if (can('attendance.record') && (state.clinic.modules || []).includes('hr')) tasks.push(q(sb.from('clinicos_employees').select('id').eq('clinic_id', c).eq('user_id', state.user.id).eq('active', true)).then((r) => { myEmp = r[0] || null; }).catch(() => {}));
   await Promise.all(tasks);
 
   stats.append(
@@ -29,10 +32,10 @@ export async function dashboardPage() {
     fin ? stat('المحصّل هذا الشهر', money(fin.collected)) : stat('—', '—'),
     fin ? stat('المستحق', money(fin.outstanding_as_of_end)) : stat('أصناف قاربت على النفاد', low.length));
 
-  const attendance = can('attendance.record') ? h('div', { class: 'card' }, h('h2', {}, 'الحضور'),
+  const attendance = myEmp ? h('div', { class: 'card' }, h('h2', {}, '🕒 الحضور والانصراف'),
     h('div', { class: 'row' },
-      h('button', { class: 'btn primary', onclick: () => run(() => rpc('clinicos_check_in', { p_clinic: c, p_branch: b }), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
-      h('button', { class: 'btn', onclick: () => run(() => rpc('clinicos_check_out', { p_clinic: c }), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
+      h('button', { class: 'btn primary', onclick: () => run(() => punch('in', c, b), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
+      h('button', { class: 'btn', onclick: () => run(() => punch('out', c, b), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
 
   return h('div', {}, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
     can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),
