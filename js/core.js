@@ -45,6 +45,7 @@ const MSG = {
   'already in an approved payroll': 'البند ده دخل في مسير مرتبات معتمد ومينفعش يتعدّل',
   'draft payroll required': 'المسير لازم يكون مسودة (قبل الاعتماد)',
   'deductions exceed salary': 'الخصومات أكبر من مرتب أحد الموظفين — خفّضها الأول',
+  'employee has history': 'الملف ده عليه حضور أو مرتبات أو إجازات — استخدم "إيقاف" بدل الحذف عشان السجل يفضل محفوظ',
   'invalid period': 'الفترة غير صحيحة (أقصى مدة شهرين)',
   'Invalid login credentials': 'البريد أو كلمة المرور غير صحيحة',
 };

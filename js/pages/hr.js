@@ -47,7 +47,7 @@ export async function hrPage() {
     const email = Object.fromEntries(mem.map((m) => [m.user_id, m.email + ' — ' + (ROLE_AR[m.role] || m.role)]));
     const branches = state.clinic.branches;
     const fields = (e = {}) => [{ k: 'full_name', t: 'الاسم', req: true, value: e.full_name }, { k: 'job_title', t: 'الوظيفة', req: true, value: e.job_title },
-      { k: 'user_id', t: 'حساب الدخول المرتبط (اختياري)', type: 'select', value: e.user_id, options: [['', '— بدون —'], ...mem.map((m) => [m.user_id, email[m.user_id]])] },
+      { k: 'user_id', t: 'حساب الدخول المرتبط (اختياري)', type: 'select', value: e.user_id, options: [['', '— بدون —'], ...mem.filter((m) => m.user_id === e.user_id || !rows.some((x) => x.user_id === m.user_id && x.active)).map((m) => [m.user_id, email[m.user_id]])] },
       { k: 'branch_id', t: 'الفرع', type: 'select', value: e.branch_id, options: branches.map((x) => [x.id, x.name]) },
       { k: 'base_salary', t: 'المرتب الأساسي', type: 'number', value: e.base_salary }, { k: 'phone', t: 'التليفون', value: e.phone },
       { k: 'hire_date', t: 'تاريخ التعيين', type: 'date', value: e.hire_date }, { k: 'shift_start', t: 'بداية الشيفت', type: 'time', value: e.shift_start?.slice(0, 5) },
@@ -58,11 +58,23 @@ export async function hrPage() {
       if (e) await q(sb.from('clinicos_employees').update(row).eq('id', e.id)); else await q(sb.from('clinicos_employees').insert({ ...row, clinic_id: c, active: true }));
       toast('تم الحفظ'); draw();
     };
+    const linked = (u, self) => rows.some((x) => x.user_id === u && x.active && x.id !== self?.id);
+    const setActive = (r, on) => run(async () => { await q(sb.from('clinicos_employees').update({ active: on }).eq('id', r.id)); draw(); }, on ? 'تم تفعيل الموظف' : 'تم إيقاف الموظف');
+    const del = (r) => { if (confirm('حذف ملف "' + r.full_name + '" نهائيًا؟ (ينفع بس لو الملف ملوش حضور ولا مرتبات)')) run(async () => { await rpc('clinicos_delete_employee', { p_employee: r.id }); draw(); }, 'تم حذف الملف'); };
+    const unlinkedMembers = mem.filter((m) => m.active && !rows.some((x) => x.user_id === m.user_id && x.active));
+    const notLinked = rows.filter((r) => r.active && !r.user_id);
     return h('div', {}, can('hr.manage') ? h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: () => formModal('موظف جديد', fields(), save(null)) }, '＋ موظف') : null,
-      table([{ t: 'الاسم', k: 'full_name' }, { t: 'الوظيفة', k: 'job_title' }, { t: 'الحساب', f: (r) => r.user_id ? email[r.user_id] || '✔' : '—' },
+      notLinked.length && can('hr.manage') ? h('div', { class: 'alert' }, `⚠️ ${notLinked.length} ملف موظف مش مربوط بحساب دخول، فالموظف ده مش هيقدر يسجّل حضور من موبايله. اضغط "تعديل" واختار حسابه من "حساب الدخول المرتبط".`,
+        unlinkedMembers.length ? ' الحسابات اللي لسه من غير ملف: ' + unlinkedMembers.map((m) => m.full_name || m.email).join('، ') : '') : null,
+      table([{ t: 'الاسم', k: 'full_name' }, { t: 'الوظيفة', k: 'job_title' }, { t: 'الحساب', f: (r) => r.user_id ? email[r.user_id] || '✔' : h('span', { style: 'color:#b42318' }, '⚠️ غير مربوط') },
         { t: 'الشيفت', f: (r) => r.shift_start ? r.shift_start.slice(0, 5) + ' - ' + (r.shift_end || '').slice(0, 5) : '—' },
         ...(can('payroll.manage') ? [{ t: 'المرتب', f: (r) => money(r.base_salary) }] : []), { t: 'الحالة', f: (r) => statusBadge(r.active ? 'active' : 'suspended') },
-        { t: '', f: (r) => can('hr.manage') ? h('button', { class: 'btn sm', onclick: () => formModal('تعديل ' + r.full_name, fields(r), save(r)) }, 'تعديل') : '' }], rows, 'لا يوجد موظفين'));
+        { t: '', f: (r) => can('hr.manage') ? h('div', { class: 'row', style: 'gap:4px' },
+          h('button', { class: 'btn sm', onclick: () => formModal('تعديل ' + r.full_name, fields(r), save(r)) }, 'تعديل'),
+          r.active ? h('button', { class: 'btn sm danger', onclick: () => { if (confirm('إيقاف "' + r.full_name + '"؟ مش هيقدر يسجّل حضور ومش هيدخل في المرتبات الجديدة، وسجله القديم بيفضل محفوظ.')) setActive(r, false); } }, 'إيقاف')
+            : h('button', { class: 'btn sm', onclick: () => { if (!r.user_id || !linked(r.user_id, r)) setActive(r, true); else toast('الحساب ده مربوط بملف تاني شغال', true); } }, 'تفعيل'),
+          h('button', { class: 'btn sm', title: 'حذف ملف اتعمل بالغلط', onclick: () => del(r) }, '🗑️')) : '' }], rows, 'لا يوجد موظفين'),
+      can('staff.manage') ? h('p', { class: 'muted' }, 'إيقاف ملف الموظف بيوقف الحضور والمرتب. عشان تقفل دخوله على البرنامج كمان: المستخدمين والصلاحيات ← "إيقاف" قدام حسابه.') : null);
   }
   async function att() {
     let month = today().slice(0, 7);
