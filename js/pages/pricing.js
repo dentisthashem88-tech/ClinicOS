@@ -1,16 +1,22 @@
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js';
+
+const ask = (msg) => new Promise((res) => formModal('تأكيد', [{ full: true, node: h('p', { style: 'margin:0' }, msg) }], async () => res(true), 'أيوه، احذف'));
 import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js';
 
 export async function pricingPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
   const wrap = h('div', {});
+  let lastRows = [], lastRecipe = () => {};
   const draw = async () => {
-    const [ps, hc, rows, mats, items] = await Promise.all([
+    const [ps, hc, rows, mats, items, archived, bsp] = await Promise.all([
       q(sb.from('clinicos_pricing_settings').select('*').eq('branch_id', b)).then((r) => r[0] || {}),
       rpc('clinicos_hourly_fixed_cost', { p_branch: b }).catch(() => null),
       rpc('clinicos_service_pricing', { p_branch: b }),
       q(sb.from('clinicos_service_materials').select('*').eq('clinic_id', c)),
-      q(sb.from('clinicos_inventory_items').select('id,name,unit,pack_price,uses_per_pack,category').eq('clinic_id', c).eq('active', true).order('name'))]);
+      q(sb.from('clinicos_inventory_items').select('id,name,unit,pack_price,uses_per_pack,category').eq('clinic_id', c).eq('active', true).order('name')),
+      q(sb.from('clinicos_services').select('id,name').eq('clinic_id', c).eq('active', false).order('name')),
+      q(sb.from('clinicos_branch_service_prices').select('service_id,manual').eq('branch_id', b))]);
+    const manual = new Set(bsp.filter((x) => x.manual).map((x) => x.service_id));
     const useCost = (i) => (+i.pack_price || 0) / (+i.uses_per_pack || 1);
     const f = form([
       { k: 'monthly_capacity_hours', t: 'ساعات العمل في الشهر (كل الكراسي)', type: 'number', value: ps.monthly_capacity_hours },
@@ -20,6 +26,7 @@ export async function pricingPage() {
       { k: 'manual_monthly_overhead', t: 'أو اكتب المصاريف الثابتة الشهرية يدويًا (إيجار + فواتير + مرتبات + تسويق)', type: 'number', value: ps.manual_monthly_overhead ?? '' },
       { k: 'equipment_investment', t: 'إجمالي ثمن الأجهزة والتجهيزات (للإهلاك)', type: 'number', value: ps.equipment_investment ?? 0 },
       { k: 'depreciation_years', t: 'تُستهلك على كام سنة', type: 'number', value: ps.depreciation_years ?? 5 },
+      { k: 'auto_reprice', t: '🔄 حدّث أسعار الخدمات تلقائيًا لما سعر خامة يتغير أو أعدّل خامات خدمة (الأسعار اليدوية مش بتتغير)', type: 'checkbox', full: true, value: !!ps.auto_reprice },
     ]);
     const noRecipe = rows.filter((r) => !r.materials_count).length;
     wrap.replaceChildren(
@@ -31,7 +38,7 @@ export async function pricingPage() {
           const v = formData(f);
           await q(sb.from('clinicos_pricing_settings').update({ monthly_capacity_hours: +v.monthly_capacity_hours, target_margin_percent: +v.target_margin_percent, doctor_share_percent: +v.doctor_share_percent,
             overhead_months: +v.overhead_months, manual_monthly_overhead: v.manual_monthly_overhead === '' ? null : +v.manual_monthly_overhead,
-            equipment_investment: +v.equipment_investment || 0, depreciation_years: +v.depreciation_years || 5 }).eq('branch_id', b));
+            equipment_investment: +v.equipment_investment || 0, depreciation_years: +v.depreciation_years || 5, auto_reprice: !!v.auto_reprice }).eq('branch_id', b));
           draw();
         }, 'تم الحفظ') }, 'حفظ وإعادة الحساب')),
       h('div', { class: 'card' },
@@ -44,30 +51,59 @@ export async function pricingPage() {
           { t: 'هالك + معمل', f: (r) => money(+r.waste_cost + +r.lab_cost) },
           { t: 'وقت الكرسي', f: (r) => (r.chair_minutes || r.duration_minutes) + ' د = ' + money(r.overhead_cost) },
           { t: 'التكلفة', f: (r) => h('b', {}, money(r.total_cost)) },
-          { t: 'السعر الحالي', f: (r) => money(r.current_price) },
+          { t: 'السعر الحالي', f: (r) => h('div', {}, money(r.current_price), ps.auto_reprice ? h('div', { class: 'muted', style: 'font-size:11px' }, manual.has(r.service_id) || (!bsp.some((x) => x.service_id === r.service_id) && +r.current_price > 0) ? '✋ يدوي' : '🔄 تلقائي') : null) },
           { t: 'الربح', f: (r) => r.current_margin_percent == null ? '—' : h('span', { style: r.current_margin_percent < 0 ? 'color:#c2410c;font-weight:700' : '' }, r.current_margin_percent + '%') },
           { t: 'المقترح', f: (r) => h('b', {}, money(r.suggested_price)) },
           { t: '', f: (r) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:wrap' },
-            h('button', { class: 'btn sm primary', onclick: () => run(async () => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: null }); draw(); }, 'تم تطبيق السعر المقترح') }, 'تطبيق المقترح'),
+            h('button', { class: 'btn sm primary', title: 'بيخلي السعر يمشي مع التكلفة تلقائيًا', onclick: () => run(async () => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: null }); draw(); }, 'تم تطبيق السعر المقترح') }, 'تطبيق المقترح'),
             h('button', { class: 'btn sm', onclick: () => formModal('سعر يدوي — ' + r.service_name, [{ k: 'p', t: 'السعر', type: 'number', req: true, value: r.current_price ?? r.suggested_price }],
               async (v) => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: +v.p }); toast('تم الحفظ'); draw(); }) }, 'سعر يدوي'),
-            h('button', { class: 'btn sm', onclick: () => recipe(r) }, '🧪 الخامات')) }],
-          rows, 'مفيش خدمات — اضغط «＋ خدمة جديدة»')),
+            h('button', { class: 'btn sm', onclick: () => recipe(r) }, '🧪 الخامات'),
+            h('button', { class: 'btn sm', title: 'خدمة جديدة على أساس دي', onclick: () => newService(r) }, '📄 نسخ'),
+            h('button', { class: 'btn sm danger', onclick: () => removeService(r) }, '🗑️ حذف')) }],
+          rows, 'مفيش خدمات — اضغط «＋ خدمة جديدة»'),
+        archived.length ? h('details', { style: 'margin-top:10px' }, h('summary', {}, `🗄️ خدمات موقوفة (${archived.length})`),
+          h('p', { class: 'muted', style: 'font-size:13px' }, 'دي خدمات اتحذفت بس كان ليها مواعيد أو فواتير قديمة، فاتوقفت بدل ما تتمسح عشان السجلات تفضل سليمة.'),
+          table([{ t: 'الخدمة', f: (s) => s.name }, { t: '', f: (s) => h('button', { class: 'btn sm', onclick: () => run(async () => { await rpc('clinicos_restore_service', { p_service: s.id }); draw(); }, 'رجعت الخدمة') }, '↩️ رجّعها') }], archived)) : null),
       can('staff.manage') ? await whoCanPrice() : null);
 
-    function newService() {
-      formModal('＋ خدمة جديدة', [{ k: 'name', t: 'اسم الخدمة', req: true, full: true }, { k: 'minutes', t: 'مدة الموعد (دقيقة)', type: 'number', value: 30 },
+    function removeService(r) {
+      ask(`تحذف خدمة «${r.service_name}»؟ لو ليها مواعيد أو فواتير قديمة هتتوقف بس (وتقدر ترجعها)، ولو جديدة هتتمسح نهائي.`).then(() => run(async () => {
+        const res = await rpc('clinicos_remove_service', { p_service: r.service_id });
+        toast(res === 'archived' ? 'الخدمة اتوقفت (ليها سجلات قديمة) — تلاقيها تحت في «خدمات موقوفة»' : 'الخدمة اتحذفت'); draw();
+      }));
+    }
+
+    function newService(from) {
+      formModal(from ? '📄 خدمة جديدة على أساس: ' + from.service_name : '＋ خدمة جديدة', [{ k: 'name', t: 'اسم الخدمة', req: true, full: true, value: from ? from.service_name + ' (جديدة)' : '' },
+        { k: 'minutes', t: 'مدة الموعد (دقيقة)', type: 'number', value: from?.duration_minutes || 30 },
         { k: 'price', t: 'السعر (ممكن تسيبه وتطبق المقترح بعدين)', type: 'number', value: 0 },
-        { k: 'tpl', t: 'احسب تكلفتها على أساس', type: 'select', full: true, options: [['auto', '— البرنامج يختار أقرب خدمة من الشيت —'], ['', 'بدون (هحدد الخامات بنفسي)'], ...TEMPLATES.map((t) => [t.key, t.name])] }],
+        { k: 'tpl', t: 'احسب تكلفتها على أساس', type: 'select', full: true, value: from ? 'svc:' + from.service_id : 'auto', options: [
+          ['auto', '— البرنامج يختار أقرب خدمة من الشيت —'], ['', 'بدون (هحدد الخامات بنفسي)'],
+          ...rows.map((x) => ['svc:' + x.service_id, '📄 خدمة عندي: ' + x.service_name + (x.materials_count ? '' : ' (مالهاش خامات)')]),
+          ...TEMPLATES.map((t) => [t.key, '📥 من الشيت: ' + t.name])] },
+        { k: 'edit', t: 'افتح الخامات بعد الإضافة عشان أزوّد خامة أو أعدّل', type: 'checkbox', value: true }],
       async (v) => {
         const row = (await q(sb.from('clinicos_services').insert({ clinic_id: c, name: v.name, duration_minutes: +v.minutes || 30, price: +v.price || 0, active: true }).select()))[0];
-        const t = v.tpl === 'auto' ? suggestTemplate(v.name) : templateByKey(v.tpl);
-        if (t) await applyTemplate(row.id, t);
+        let basis = null;
+        if (v.tpl.startsWith('svc:')) {
+          const src = rows.find((x) => x.service_id === v.tpl.slice(4));
+          const lines = mats.filter((m) => m.service_id === src.service_id).map((m) => ({ item_id: m.item_id, quantity: +m.quantity }));
+          await rpc('clinicos_set_service_recipe', { p_service: row.id, p_lines: lines, p_waste: +src.waste_cost || 0, p_lab: +src.lab_cost || 0,
+            p_chair_minutes: src.chair_minutes || +v.minutes || null, p_basis: src.service_name });
+          basis = src.service_name;
+        } else {
+          const t = v.tpl === 'auto' ? suggestTemplate(v.name) : templateByKey(v.tpl);
+          if (t) { await applyTemplate(row.id, t); basis = t.name; }
+        }
         if (+v.price > 0) await rpc('clinicos_apply_service_price', { p_branch: b, p_service: row.id, p_price: +v.price });
-        toast(t ? 'اتضافت الخدمة وتكلفتها على أساس: ' + t.name : 'اتضافت الخدمة'); draw();
+        toast(basis ? 'اتضافت الخدمة وخاماتها على أساس: ' + basis : 'اتضافت الخدمة');
+        await draw();
+        if (v.edit) return () => { const nr = lastRows.find((x) => x.service_id === row.id); if (nr) lastRecipe(nr); };
       }, 'إضافة');
     }
 
+    lastRows = rows; lastRecipe = recipe;
     let libIds = null;
     async function ensureLibrary() {
       if (!libIds) libIds = (await rpc('clinicos_import_cost_library', { p_clinic: c, p_items: libraryPayload() })).ids;

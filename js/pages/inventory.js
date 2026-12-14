@@ -1,3 +1,4 @@
+import { linkServicesModal } from './itemlinks.js';
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, errText } from '../core.js';
 
 export async function inventoryPage() {
@@ -92,13 +93,21 @@ export async function inventoryPage() {
       { k: 'category', t: 'التصنيف', ph: 'حشو / تخدير / تركيبات…', value: i.category }, { k: 'min', t: 'الحد الأدنى للتنبيه', type: 'number', value: i.minimum_qty ?? 1 }];
     const vals = (v) => ({ name: v.name, sku: v.sku, unit: v.unit, category: v.category || null, minimum_qty: +v.min || 0, pack_price: v.price === '' ? null : +v.price, uses_per_pack: +v.uses > 0 ? +v.uses : 1 });
     const w = can('inventory.write');
-    return h('div', {}, w ? h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: () => formModal('صنف جديد', itemForm(),
-      async (v) => { await q(sb.from('clinicos_inventory_items').insert({ clinic_id: c, ...vals(v) })); toast('اتضاف الصنف — ضيف كميته من «📥 إضافة للمخزن»'); draw(); }) }, '＋ صنف جديد') : null,
+    const lp = can('pricing.manage');
+    return h('div', {}, w ? h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: () => formModal('صنف جديد',
+      itemForm().concat(lp ? [{ k: 'link', t: 'اربطها بالخدمات اللي بتستخدمها بعد الإضافة', type: 'checkbox', value: true }] : []),
+      async (v) => { const row = (await q(sb.from('clinicos_inventory_items').insert({ clinic_id: c, ...vals(v) }).select()))[0]; toast('اتضاف الصنف — ضيف كميته من «📥 إضافة للمخزن»'); draw();
+        if (v.link && row) return () => linkServicesModal(row, draw); }) }, '＋ صنف جديد') : null,
       table([{ t: 'الكود', k: 'sku' }, { t: 'الصنف', k: 'name' }, { t: 'التصنيف', f: (r) => r.category || '—' }, { t: 'الوحدة', k: 'unit' },
         { t: 'سعر العبوة', f: (r) => r.pack_price == null ? h('span', { class: 'muted' }, 'مش محدد') : money(r.pack_price) },
         { t: 'تكفي', f: (r) => (+r.uses_per_pack || 1) + ' مريض' }, { t: 'تكلفة المريض', f: (r) => r.pack_price == null ? '—' : money(r.pack_price / (r.uses_per_pack || 1)) },
         { t: 'الحد الأدنى', k: 'minimum_qty' },
-        { t: '', f: (r) => w ? h('button', { class: 'btn sm', onclick: () => formModal('تعديل ' + r.name, itemForm(r), async (v) => { await q(sb.from('clinicos_inventory_items').update(vals(v)).eq('id', r.id)); toast('تم الحفظ'); draw(); }) }, 'تعديل') : '' }],
+        { t: '', f: (r) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:wrap' },
+          w ? h('button', { class: 'btn sm', onclick: () => formModal('تعديل ' + r.name, itemForm(r), async (v) => {
+            await q(sb.from('clinicos_inventory_items').update(vals(v)).eq('id', r.id));
+            const changed = (v.price === '' ? null : +v.price) !== (r.pack_price == null ? null : +r.pack_price) || (+v.uses > 0 ? +v.uses : 1) !== +(r.uses_per_pack || 1);
+            toast(changed ? 'تم الحفظ — تكلفة الخدمات اللي بتستخدمها اتحسبت من جديد (والأسعار اتحدثت لو التحديث التلقائي شغال)' : 'تم الحفظ'); draw(); }) }, 'تعديل') : null,
+          lp ? h('button', { class: 'btn sm', onclick: () => linkServicesModal(r, draw) }, '🔗 الخدمات') : null) }],
         rows, 'مفيش أصناف — ضيفها هنا أو من «التسعير ← 📥 التكلفة من شيت التكاليف»'));
   }
   async function sup() {
