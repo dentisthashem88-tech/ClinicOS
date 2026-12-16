@@ -1,3 +1,4 @@
+import { packagesTab, aestheticTab, photosTab } from './derma.js';
 import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members } from '../core.js';
 import { setTitle, go } from '../app.js';
 import { consentFormHtml } from '../legal.js';
@@ -82,13 +83,16 @@ export async function patientPage({ id, params }) {
   const tabs = [
     ['info', 'البيانات', true, infoTab],
     ['medical', 'التاريخ المرضي', can('patients.medical_history'), medicalTab],
+    ['pkgs', '🎟️ الباكدجات', mod('packages') && (can('packages.use') || can('packages.sell') || can('billing.read')), packagesTab],
+    ['aes', '✨ جلسات التجميل', mod('aesthetic') && (can('clinical.read') || can('aesthetic.write')), aestheticTab],
+    ['photos', '📸 قبل وبعد', mod('photos') && can('patients.read'), photosTab],
     ['chart', 'رسم الأسنان', mod('dental_chart') && can('clinical.read'), chartTab],
     ['plans', 'خطط العلاج', mod('treatment_plans') && (can('clinical.read') || can('billing.read')), plansTab],
     ['visits', 'الزيارات والكشف', mod('clinical_notes') && (can('clinical.read') || can('clinical.write')), visitsTab],
     ['charges', '💵 الخدمات والحساب', mod('billing') && (can('clinical.write') || can('billing.read')), chargesTab],
     ['appts', 'المواعيد', mod('appointments') && can('appointments.read'), apptsTab],
     ['bills', 'الفواتير', mod('billing') && can('billing.read'), billsTab],
-    ['files', 'الأشعة والملفات', mod('patients') && can('patients.read'), filesTab],
+    ['files', mod('dental_chart') ? 'الأشعة والملفات' : '📎 الملفات', mod('patients') && can('patients.read'), filesTab],
     ['coverage', 'التأمين والنقابة', mod('insurance') && (can('insurance.manage') || can('billing.read')), coverageTab],
     ['transfer', '🔁 تحويل لطبيب', mod('appointments') && (can('appointments.write') || can('clinical.write')), transferTab],
   ].filter((t) => t[2]);
