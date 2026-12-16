@@ -9,6 +9,7 @@ import { labPage } from './pages/lab.js';
 import { inventoryPage } from './pages/inventory.js';
 import { expensesPage } from './pages/expenses.js';
 import { pricingPage } from './pages/pricing.js';
+import { packagesPage } from './pages/derma.js';
 import { hrPage } from './pages/hr.js';
 import { checkinPage } from './pages/attendance.js';
 import { myEarningsPage } from './pages/earnings.js';
@@ -35,6 +36,7 @@ const ROUTES = [
   { path: 'invoice', hidden: true, perm: 'billing.read', page: invoicePage },
   { path: 'insurance', t: 'التعاقدات والمطالبات', icon: '🤝', perm: ['insurance.manage', 'claims.manage'], mod: 'insurance', page: insurancePage },
   { path: 'expenses', t: 'المصروفات', icon: '💸', perm: 'expenses.read', mod: 'expenses', page: expensesPage },
+  { path: 'packages', t: 'الباكدجات', icon: '🎟️', perm: ['packages.manage', 'packages.sell'], mod: 'packages', page: packagesPage },
   { path: 'pricing', t: 'التسعير', icon: '🏷️', perm: 'pricing.manage', mod: 'pricing', page: pricingPage },
   { path: 'reports', t: 'التقارير', icon: '📊', perm: 'reports.financial', mod: 'reports', page: reportsPage },
   { sep: 'التشغيل' },

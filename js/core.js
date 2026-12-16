@@ -24,6 +24,16 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'packages not permitted': 'ليس لديك صلاحية على الباكدجات',
+  'package not found': 'الباكدج مش موجود أو متوقف',
+  'package not active': 'الباكدج مش شغال (خلص أو اتلغى)',
+  'package expired': 'الباكدج انتهت صلاحيته',
+  'no sessions left': 'مفيش جلسات فاضلة في الباكدج',
+  'already reversed': 'الجلسة دي اترجعت قبل كده',
+  'aesthetic not permitted': 'ليس لديك صلاحية تسجيل جلسات التجميل',
+  'session not found': 'الجلسة مش موجودة',
+  'invalid map': 'خريطة المكان فيها مشكلة',
+  'invalid stage': 'نوع الصورة غير صحيح',
   'patient consent required': 'لازم تسجيل موافقة المريض على حفظ بياناته قبل فتح الملف',
   'consent method required': 'اختر طريقة الموافقة',
   'terms not accepted': 'يجب الموافقة على شروط الاستخدام وسياسة الخصوصية أولًا',
@@ -156,7 +166,9 @@ export function field(f) {
   else if (f.type === 'checkbox') input = h('input', { type: 'checkbox', name: f.k, checked: !!f.value, style: 'width:auto' });
   else input = h('input', { name: f.k, type: f.type || 'text', value: f.value ?? '', step: f.step, min: f.min, placeholder: f.ph || '' });
   if (f.req) input.required = true;
-  return h('label', { class: 'f' + (f.full ? ' full' : '') }, f.t, input);
+  let dl = null;
+  if (f.list && input.tagName === 'INPUT') { const id = 'dl-' + f.k + '-' + Math.random().toString(36).slice(2, 7); input.setAttribute('list', id); dl = h('datalist', { id }, f.list.map((x) => h('option', { value: x }))); }
+  return h('label', { class: 'f' + (f.full ? ' full' : '') }, f.t, input, dl);
 }
 export function form(fields) { return h('form', { class: 'form', onsubmit: (e) => e.preventDefault() }, fields.map(field)); }
 export function formData(formEl) {
