@@ -47,14 +47,59 @@ export async function bookAppointment(patient, after, startAt) {
 export async function appointmentsPage({ params }) {
   let day = params.date ? new Date(params.date) : new Date(); day.setHours(0, 0, 0, 0);
   let doctorFilter = '';
+  let mode = params.date ? 'day' : (localStorage.getItem('appt_mode') || (state.clinic.role === 'doctor' ? 'days' : 'day'));
+  let from = new Date(day); // summary starts from the chosen day (today by default)
   const docs = await doctors();
   const wrap = h('div', {});
   const body = h('div', {});
   const dateInp = h('input', { type: 'date', style: 'width:auto', value: day.toLocaleDateString('en-CA'), onchange: (e) => { day = new Date(e.target.value); day.setHours(0, 0, 0, 0); load(); } });
   const shift = (n) => { day.setDate(day.getDate() + n); dateInp.value = day.toLocaleDateString('en-CA'); load(); };
-  const docSel = h('select', { style: 'width:auto', onchange: (e) => { doctorFilter = e.target.value; load(); } }, h('option', { value: '' }, 'كل الأطباء'), docs.map((x) => h('option', { value: x.doctor_id }, x.label)));
+  const docSel = h('select', { style: 'width:auto', onchange: (e) => { doctorFilter = e.target.value; reload(); } }, h('option', { value: '' }, 'كل الأطباء'), docs.map((x) => h('option', { value: x.doctor_id }, x.label)));
   const docName = Object.fromEntries(docs.map((x) => [x.doctor_id, x.label]));
 
+  const DAYN = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+  const hr12 = (x) => { const hh = new Date(x).getHours(); return (hh % 12 || 12) + (hh < 12 ? 'ص' : 'م'); };
+  const level = (n) => n === 0 ? ['لا يوجد', '#f1f5f9', '#94a3b8'] : n <= 3 ? ['هادي', '#dcfce7', '#15803d'] : n <= 6 ? ['متوسط', '#fef3c7', '#b45309'] : ['زحمة', '#fee2e2', '#b91c1c'];
+  const loadDays = async () => {
+    const N = 14, to = new Date(from); to.setDate(to.getDate() + N);
+    let qq = sb.from('clinicos_appointments').select('starts_at, ends_at, status, doctor_id').eq('branch_id', state.branch.id)
+      .gte('starts_at', from.toISOString()).lt('starts_at', to.toISOString()).order('starts_at');
+    if (doctorFilter) qq = qq.eq('doctor_id', doctorFilter);
+    const rows = (await q(qq)).filter((r) => !['cancelled', 'canceled', 'no_show'].includes(r.status));
+    const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+    const byDay = Array.from({ length: N }, (_, i) => { const d0 = new Date(from); d0.setDate(d0.getDate() + i); return { d0, list: [] }; });
+    rows.forEach((r) => { const i = Math.floor((new Date(r.starts_at) - from) / 864e5); if (byDay[i]) byDay[i].list.push(r); });
+    const max = Math.max(1, ...byDay.map((x) => x.list.length));
+    const total = rows.length, busiest = byDay.reduce((a, b) => (b.list.length > a.list.length ? b : a), byDay[0]);
+    const week = (k) => byDay.slice(k * 7, k * 7 + 7).map(({ d0, list }) => {
+      const n = list.length, [lbl, bg, fg] = level(n), past = d0 < today0, isToday = d0.getTime() === today0.getTime();
+      const hours = {}; list.forEach((r) => { const hh = new Date(r.starts_at).getHours(); hours[hh] = (hours[hh] || 0) + 1; });
+      return h('div', { class: 'card', style: `margin:0 0 8px;padding:10px 12px;cursor:pointer;border-inline-start:6px solid ${fg};${past ? 'opacity:.55;' : ''}${isToday ? 'box-shadow:0 0 0 2px #0f766e;' : ''}`,
+        onclick: () => { day = new Date(d0); dateInp.value = day.toLocaleDateString('en-CA'); setMode('day'); } },
+        h('div', { class: 'row', style: 'gap:8px;align-items:center' },
+          h('div', { style: 'min-width:86px' }, h('b', {}, DAYN[d0.getDay()]), h('div', { class: 'muted', style: 'font-size:12px' }, d0.getDate() + '/' + (d0.getMonth() + 1) + (isToday ? ' — النهارده' : ''))),
+          h('div', { style: 'flex:1' },
+            h('div', { style: 'font-size:15px' }, n ? h('b', {}, `${n} ${n === 1 ? 'موعد' : n <= 10 ? 'مواعيد' : 'موعد'}`) : h('span', { class: 'muted' }, 'لا يوجد مواعيد'),
+              n ? h('span', { class: 'muted', style: 'font-size:12px' }, `  من ${tm(list[0].starts_at)} لـ ${tm(list[n - 1].ends_at || list[n - 1].starts_at)}`) : null),
+            h('div', { style: 'height:7px;background:#eef1f4;border-radius:4px;margin-top:5px' }, h('div', { style: `height:7px;border-radius:4px;background:${fg};width:${Math.round(100 * n / max)}%` })),
+            n ? h('div', { style: 'display:flex;flex-wrap:wrap;gap:4px;margin-top:6px' }, ...Object.keys(hours).sort((a, b) => a - b).map((hh) =>
+              h('span', { style: 'font-size:11px;background:#f1f5f9;border-radius:10px;padding:1px 7px' }, `${(hh % 12) || 12}${hh < 12 ? 'ص' : 'م'}: ${hours[hh]}`))) : null),
+          h('span', { style: `background:${bg};color:${fg};border-radius:12px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap` }, lbl)));
+    });
+    body.replaceChildren(
+      h('div', { class: 'row', style: 'gap:8px;margin-bottom:8px;flex-wrap:wrap' },
+        h('button', { class: 'btn sm', onclick: () => { from.setDate(from.getDate() - 7); loadDays(); } }, '→ قبل'),
+        h('b', {}, from.getDate() + '/' + (from.getMonth() + 1) + ' — ' + new Date(to - 864e5).getDate() + '/' + (new Date(to - 864e5).getMonth() + 1)),
+        h('button', { class: 'btn sm', onclick: () => { from.setDate(from.getDate() + 7); loadDays(); } }, 'بعد ←'),
+        h('span', { class: 'spacer' }),
+        h('span', { class: 'muted', style: 'font-size:13px' }, `${total} موعد في الـ 14 يوم` + (busiest.list.length ? ` — أزحم يوم ${DAYN[busiest.d0.getDay()]} ${busiest.d0.getDate()}/${busiest.d0.getMonth() + 1}` : ''))),
+      h('div', { class: 'muted', style: 'font-size:12px;margin-bottom:6px' }, 'دوس على أي يوم تشوف مواعيده بالتفصيل'),
+      ...week(0), h('div', { class: 'muted', style: 'font-size:12px;margin:10px 0 6px;border-top:1px dashed #cbd5e1;padding-top:6px' }, 'الأسبوع اللي بعده'), ...week(1));
+  };
+  const setMode = (m) => { mode = m; localStorage.setItem('appt_mode', m); modeBar.replaceChildren(...modeBtns()); dayNav.style.display = m === 'day' ? '' : 'none'; (m === 'days' ? loadDays : load)(); };
+  const modeBtns = () => [['days', '🗓️ ملخص الأيام'], ['day', '📋 اليوم بالتفصيل']].map(([k, t]) => h('button', { class: k === mode ? 'active' : '', onclick: () => setMode(k) }, t));
+  const modeBar = h('div', { class: 'tabs', style: 'margin:0 0 10px' });
+  const reload = () => (mode === 'days' ? loadDays() : load());
   const load = async () => {
     const end = new Date(day); end.setDate(end.getDate() + 1);
     let qq = sb.from('clinicos_appointments').select('*, patients!clinicos_appointments_patient_id_fkey(full_name, phone, file_number), clinicos_services(name)').eq('branch_id', state.branch.id)
@@ -133,7 +178,7 @@ export async function appointmentsPage({ params }) {
             { k: 's', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(new Date(r.requested_start)) },
             { k: 'doctor', t: 'الطبيب', type: 'select', value: r.doctor_id || '', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
             await rpc('clinicos_confirm_booking', { p_request: r.id, p_starts_at: new Date(v.s).toISOString(), p_doctor: v.doctor || null });
-            toast('تم تأكيد الحجز وإضافة المريض للمواعيد'); loadReqs(); load();
+            toast('تم تأكيد الحجز وإضافة المريض للمواعيد'); loadReqs(); reload();
           }, 'تأكيد') }, '✔ تأكيد'),
           h('button', { class: 'btn sm danger', onclick: () => formModal('رفض الطلب', [{ k: 'r', t: 'السبب (اختياري)', full: true }], async (v) => { await rpc('clinicos_reject_booking', { p_request: r.id, p_reason: v.r || null }); loadReqs(); }, 'رفض') }, 'رفض'),
           h('a', { class: 'btn sm', target: '_blank', href: 'https://wa.me/' + r.phone.replace(/^0/, '20').replace(/^\+/, '') }, '💬')) : '' }], reqs)));
@@ -141,16 +186,18 @@ export async function appointmentsPage({ params }) {
   if (state.clinic.role === 'doctor') wrap.append(h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, '🔒 بتظهر لك مواعيدك إنت بس.'));
   wrap.append(reqBox);
   loadReqs();
-  wrap.append(h('div', { class: 'card' }, h('div', { class: 'row' },
+  const dayNav = h('span', { class: 'row', style: 'gap:6px' },
     h('button', { class: 'btn', onclick: () => shift(-1) }, '→'), dateInp, h('button', { class: 'btn', onclick: () => shift(1) }, '←'),
-    h('button', { class: 'btn', onclick: () => { day = new Date(); day.setHours(0, 0, 0, 0); dateInp.value = day.toLocaleDateString('en-CA'); load(); } }, 'اليوم'),
-    docSel, h('span', { class: 'spacer' }),
+    h('button', { class: 'btn', onclick: () => { day = new Date(); day.setHours(0, 0, 0, 0); dateInp.value = day.toLocaleDateString('en-CA'); load(); } }, 'اليوم'));
+  modeBar.replaceChildren(...modeBtns()); dayNav.style.display = mode === 'day' ? '' : 'none';
+  wrap.append(h('div', { class: 'card' }, modeBar, h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' },
+    dayNav, docSel, h('span', { class: 'spacer' }),
     h('button', { class: 'btn', title: 'نسخ رابط الحجز الأونلاين', onclick: async () => {
       const st0 = (await q(sb.from('clinicos_clinic_settings').select('booking_slug,online_booking_enabled').eq('clinic_id', state.clinic.clinic_id)))[0];
       if (!st0?.online_booking_enabled || !st0.booking_slug) return toast('الحجز الأونلاين مش مفعّل — فعّله من الإعدادات', true);
       copyLink(location.origin + location.pathname.replace(/index\.html$/, '') + 'book.html?c=' + st0.booking_slug);
     } }, '🔗 نسخ رابط الحجز'),
-    can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(null, load) }, '＋ حجز موعد') : null), h('div', { style: 'margin-top:12px' }, body)));
-  await load();
+    can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(null, reload) }, '＋ حجز موعد') : null), h('div', { style: 'margin-top:12px' }, body)));
+  await reload();
   return wrap;
 }
