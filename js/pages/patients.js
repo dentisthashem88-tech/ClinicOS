@@ -59,18 +59,52 @@ export const printConsent = (p = {}) => printDoc('إقرار موافقة ' + (p
 
 export async function newPatient(after) {
   const ch = await rpc('clinicos_contract_choices', { p_clinic: state.clinic.clinic_id }).catch(() => []);
-  const payerFields = ch.length ? [
-    { k: '_payer', t: 'نوع المريض', type: 'select', full: true, options: [['', '🏥 مريض عيادة (بيدفع بنفسه)'], ...ch.map((c) => [c.contract_id, '🤝 تعاقد: ' + c.label + ' — تغطية ' + c.coverage_percent + '%'])] },
-    { k: '_member', t: 'رقم العضوية / الكارنيه (لمريض التعاقد)' }] : [];
-  const fields = [...PATIENT_FIELDS(), ...payerFields, CONSENT_FIELD,
+  const canNew = can('insurance.manage');
+  const withPayer = (state.clinic.modules || []).includes('insurance');
+  const payerFields = withPayer ? [
+    { k: '_payer', t: 'نوع المريض', type: 'select', full: true, options: [['', '🏥 مريض عيادة (بيدفع بنفسه)'],
+      ...ch.map((c) => [c.contract_id, '🤝 تعاقد: ' + c.label + ' — تغطية ' + c.coverage_percent + '%']),
+      ...(canNew ? [['__new', '➕ مريض تعاقد — جهة جديدة (نقابة / شركة / تأمين)']] : [])] },
+    { k: '_newname', t: 'اسم الجهة', ph: 'مثال: نقابة المهندسين' },
+    { k: '_newkind', t: 'نوعها', type: 'select', options: [['syndicate', 'نقابة'], ['company', 'شركة'], ['insurance', 'شركة تأمين'], ['government', 'جهة حكومية']] },
+    { k: '_newcov', t: 'نسبة التغطية %', type: 'number', min: 0, max: 100, value: 100 },
+    { k: '_member', t: 'رقم العضوية / الكارنيه' },
+    { full: true, node: (() => {
+      const note = h('div', { class: 'muted', style: 'font-size:12px;margin-top:-4px' },
+        ch.length || canNew ? '' : 'مفيش تعاقدات مسجلة — صاحب العيادة يضيفها من «التعاقدات والمطالبات»، وبعدها تقدر تختار «مريض تعاقد».');
+      setTimeout(() => {
+        const f = note.closest('form'); if (!f) return;
+        const sel = f.querySelector('[name=_payer]');
+        const wrapOf = (k) => f.querySelector(`[name=${k}]`)?.closest('label');
+        const sync = () => {
+          const v = sel.value;
+          ['_newname', '_newkind', '_newcov'].forEach((k) => { const w = wrapOf(k); if (w) w.style.display = v === '__new' ? '' : 'none'; });
+          const m = wrapOf('_member'); if (m) m.style.display = v ? '' : 'none';
+          const nm = f.querySelector('[name=_newname]'); if (nm) nm.required = v === '__new';
+        };
+        sel.addEventListener('change', sync); sync();
+      }, 0);
+      return note;
+    })() }] : [];
+  const base = PATIENT_FIELDS();
+  const fields = [...base.slice(0, 2), ...payerFields, ...base.slice(2), CONSENT_FIELD,
     { full: true, node: h('div', { class: 'muted', style: 'font-size:13px' }, 'وفقًا لقانون حماية البيانات، لا يُفتح ملف المريض إلا بعد موافقته. ',
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); printConsent(); } }, '🖨️ اطبع نموذج الإقرار'), ' ليوقّعه المريض، أو اختر «موافقة شفهية» إذا وافق شفهيًا أمامك.') }];
   formModal('مريض جديد', fields, async (v) => {
-    const { _payer, _member, ...data } = v;
+    const { _payer, _member, _newname, _newkind, _newcov, ...data } = v;
+    let contract = _payer;
+    if (_payer === '__new') {
+      if (!_newname) throw new Error('اكتب اسم جهة التعاقد');
+      const c = state.clinic.clinic_id;
+      const py = (await q(sb.from('clinicos_payers').insert({ clinic_id: c, name: _newname, kind: _newkind || 'syndicate', payment_terms_days: 30 }).select('id')))[0];
+      const ct = (await q(sb.from('clinicos_payer_contracts').insert({ clinic_id: c, payer_id: py.id, default_coverage_percent: _newcov === '' ? 100 : +_newcov, discount_percent: 0,
+        starts_on: new Date().toISOString().slice(0, 10) }).select('id')))[0];
+      contract = ct.id;
+    }
     const id = await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: state.branch.id, p_data: data });
-    if (_payer) await rpc('clinicos_link_patient_contract', { p_patient: id, p_contract: _payer, p_member: _member || null, p_relation: 'self', p_valid_to: null })
+    if (contract) await rpc('clinicos_link_patient_contract', { p_patient: id, p_contract: contract, p_member: _member || null, p_relation: 'self', p_valid_to: null })
       .catch((e) => toast('اتسجل المريض، بس الربط بالتعاقد ما تمش: ' + errText(e), true));
-    toast(_payer ? 'تم تسجيل المريض كمريض تعاقد' : 'تم تسجيل المريض');
+    toast(contract ? 'تم تسجيل المريض كمريض تعاقد' + (_payer === '__new' ? ' — وجهة «' + _newname + '» اتضافت في «التعاقدات والمطالبات»' : '') : 'تم تسجيل المريض كمريض عيادة');
     if (after) after(id); else go('patient/' + id);
   });
 }
