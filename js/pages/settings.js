@@ -1,4 +1,4 @@
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge } from '../core.js';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js';
 import { branchCheckinCard, hrPolicyCard } from './attendance.js';
 import { onlineSlotsCard, copyLink } from './onlineslots.js';
 
@@ -65,6 +65,7 @@ export async function settingsPage() {
           await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { ...v, reminder_hours: v.reminder_hours.split(',').map((x) => +x.trim()).filter(Boolean) } });
           Object.assign(state.settings, { currency: v.currency, timezone: v.timezone, phone_country_code: v.phone_country_code });
         }, 'تم الحفظ') }, 'حفظ')),
+      ['owner', 'deputy_owner'].includes(state.clinic.role) ? backupCard() : null,
       ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ دورك في العيادة'),
         h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!state.clinic.practices, style: 'width:auto',
           onchange: (e) => run(async () => { await rpc('clinicos_set_practices', { p_clinic: c, p_on: e.target.checked }); state.clinic.practices = e.target.checked; location.reload(); },
@@ -147,4 +148,32 @@ function waCard(c, s, st, wa, draw) {
       if (v.token) await rpc('clinicos_set_whatsapp_token', { p_clinic: c, p_token: v.token });
       draw();
     }, 'تم حفظ إعدادات واتساب') }, 'حفظ'), test);
+}
+
+/* owner's own copy of all clinic data: one Excel file, a sheet per table */
+const BACKUP = [['المرضى', 'patients'], ['المواعيد', 'clinicos_appointments'], ['الفواتير', 'clinicos_invoices'], ['بنود الفواتير', 'clinicos_invoice_items'],
+  ['المدفوعات', 'clinicos_invoice_payments'], ['خطط العلاج', 'clinicos_treatment_plans'], ['بنود خطط العلاج', 'clinicos_treatment_plan_items'], ['الكشوفات', 'clinicos_clinical_notes'],
+  ['التاريخ المرضي', 'clinicos_patient_medical_profiles'], ['رسم الأسنان', 'clinicos_dental_chart_entries'], ['المعمل والأشعة', 'clinicos_lab_orders'], ['المصروفات', 'clinicos_expenses'],
+  ['الخدمات', 'clinicos_services'], ['أصناف المخزن', 'clinicos_inventory_items'], ['الموردين', 'clinicos_suppliers'], ['أوامر الشراء', 'clinicos_purchase_orders'],
+  ['جهات التعاقد', 'clinicos_payers'], ['التعاقدات', 'clinicos_payer_contracts'], ['تغطيات المرضى', 'clinicos_patient_coverages'], ['المطالبات', 'clinicos_claims'],
+  ['الموظفين', 'clinicos_employees'], ['عمولات الأطباء', 'clinicos_doctor_earnings'], ['كشوف المرتبات', 'clinicos_payslips'], ['الحضور', 'clinicos_attendance'], ['الباكدجات', 'clinicos_patient_packages']];
+function backupCard() {
+  const status = h('span', { class: 'muted' });
+  const btn = h('button', { class: 'btn primary', onclick: () => run(async () => {
+    btn.disabled = true; const sheets = [], skipped = [];
+    try {
+      for (const [name, table] of BACKUP) {
+        status.textContent = 'جارِ تجهيز: ' + name + '…';
+        try { sheets.push({ name, rows: await fetchAll(() => sb.from(table).select('*').eq('clinic_id', state.clinic.clinic_id)) }); }
+        catch { skipped.push(name); }
+      }
+      sheets.unshift({ name: 'عن الملف', cols: ['البيان', 'القيمة'], rows: [{ البيان: 'العيادة', القيمة: state.clinic.clinic_name }, { البيان: 'تاريخ النسخة', القيمة: new Date().toLocaleString('ar-EG') },
+        ...sheets.map((s) => ({ البيان: s.name, القيمة: s.rows.length + ' سجل' })), ...skipped.map((n) => ({ البيان: n, القيمة: 'مش متاح لحسابك' }))] });
+      exportWorkbook('نسخة_بيانات_' + state.clinic.clinic_name, sheets);
+      status.textContent = 'تم تنزيل الملف ✅';
+    } finally { btn.disabled = false; }
+  }) }, '⬇️ تنزيل نسخة من كل بيانات العيادة');
+  return h('div', { class: 'card' }, h('h2', {}, '🗄️ نسخة من بياناتك'),
+    h('p', {}, 'ملف Excel واحد فيه كل بيانات العيادة (المرضى، المواعيد، الفواتير، المدفوعات، المصروفات، المخزن، الموظفين…)، كل جدول في صفحة. احتفظ بيه عندك كنسخة احتياطية.'),
+    h('div', { class: 'row' }, btn, status));
 }

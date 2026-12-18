@@ -1,5 +1,6 @@
 import { LEGAL_VERSION } from './legal.js';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+/* supabase-js 2.45.4 is served from our own site (js/vendor) so an outside CDN outage can't stop the app */
+const { createClient } = window.supabase;
 import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -265,6 +266,25 @@ export function exportCSV(filename, cols, rows) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
   a.download = filename.replace(/[^\w؀-ۿ-]+/g, '_') + '_' + today() + '.csv';
+  document.body.append(a); a.click(); a.remove();
+}
+/* ---------- one Excel file with a sheet per table (Excel 2003 XML, opens in Excel/LibreOffice/Google Sheets) ---------- */
+export function exportWorkbook(filename, sheets) {
+  const x = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  const cell = (v) => {
+    if (v != null && typeof v === 'object') v = JSON.stringify(v);
+    return typeof v === 'number' && isFinite(v) ? `<Cell><Data ss:Type="Number">${v}</Data></Cell>` : `<Cell><Data ss:Type="String">${x(v)}</Data></Cell>`;
+  };
+  const used = new Set();
+  const ws = sheets.map((s) => {
+    let name = String(s.name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31); while (used.has(name)) name = name.slice(0, 28) + '_' + used.size; used.add(name);
+    const cols = s.cols || [...new Set(s.rows.flatMap((r) => Object.keys(r)))];
+    return `<Worksheet ss:Name="${x(name)}"><Table><Row>${cols.map((c) => cell(c)).join('')}</Row>${s.rows.map((r) => `<Row>${cols.map((c) => cell(r[c])).join('')}</Row>`).join('')}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><DisplayRightToLeft/></WorksheetOptions></Worksheet>`;
+  }).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${ws}</Workbook>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([xml], { type: 'application/vnd.ms-excel' }));
+  a.download = filename.replace(/[^\w؀-ۿ-]+/g, '_') + '_' + today() + '.xls';
   document.body.append(a); a.click(); a.remove();
 }
 export function exportBtn(label, fn) { return h('button', { class: 'btn', onclick: () => run(fn, 'تم التصدير — افتح الملف بـ Excel') }, '⬇️ ' + (label || 'تصدير Excel')); }

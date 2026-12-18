@@ -1,5 +1,5 @@
 import { packagesTab, aestheticTab, photosTab } from './derma.js';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll } from '../core.js';
 import { setTitle, go } from '../app.js';
 import { consentFormHtml } from '../legal.js';
 import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js';
@@ -41,7 +41,7 @@ export async function patientsPage() {
   let tmr; search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(load, 300); });
   wrap.append(h('div', { class: 'card' }, h('div', { class: 'row' }, search, h('span', { class: 'spacer' }),
     exportBtn('تصدير المرضى', async () => {
-      const rows = await q(sb.from('patients').select('file_number,full_name,phone,phone_alt,gender,date_of_birth,national_id,address,occupation,referral_source,created_at').eq('clinic_id', state.clinic.clinic_id).order('file_number').limit(10000));
+      const rows = await fetchAll(() => sb.from('patients').select('file_number,full_name,phone,phone_alt,gender,date_of_birth,national_id,address,occupation,referral_source,created_at').eq('clinic_id', state.clinic.clinic_id).order('file_number'));
       exportCSV('المرضى', [{ t: 'رقم الملف', k: 'file_number' }, { t: 'الاسم', k: 'full_name' }, { t: 'الموبايل', k: 'phone' }, { t: 'رقم آخر', k: 'phone_alt' }, { t: 'النوع', f: (r) => r.gender === 'male' ? 'ذكر' : r.gender === 'female' ? 'أنثى' : '' },
         { t: 'تاريخ الميلاد', k: 'date_of_birth' }, { t: 'الرقم القومي', k: 'national_id' }, { t: 'العنوان', k: 'address' }, { t: 'الوظيفة', k: 'occupation' }, { t: 'عرفنا عن طريق', k: 'referral_source' }, { t: 'تاريخ التسجيل', f: (r) => r.created_at.slice(0, 10) }], rows);
     }),
@@ -419,7 +419,7 @@ async function filesTab(p, redraw) {
     if (r.mime_type.startsWith('image/')) modal(r.file_name, h('img', { src: data.signedUrl, style: 'max-width:100%;border-radius:8px' }), [{ t: '⬇️ تنزيل', fn: () => window.open(data.signedUrl) }]);
     else window.open(data.signedUrl, '_blank');
   };
-  const del = (r) => modal('حذف ملف المريض؟', h('p', {}, `هيتم حذف «${r.file_name}» نهائيًا ومش هيرجع تاني. متأكد؟`), [{ t: '🗑️ حذف نهائي', cls: 'danger', fn: () => delNow(r) }]);
+  const del = (r) => modal('حذف ملف المريض؟', h('p', {}, `هيتم حذف «${r.file_name}» نهائيًا ومش هيرجع تاني. متأكد؟`), [{ t: '🗑️ حذف نهائي', cls: 'danger', fn: (close) => { close(); delNow(r); } }]);
   const delNow = async (r) => {
     try {
       const { error } = await sb.storage.from('clinicos-patient-files').remove([r.object_path]); if (error) throw error;

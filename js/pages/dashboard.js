@@ -26,6 +26,8 @@ export async function dashboardPage() {
   if (['owner', 'deputy_owner', 'medical_manager', 'manager'].includes(state.clinic.role)) tasks.push(sb.from('clinicos_doctor_transfers').select('id', { count: 'exact', head: true }).eq('clinic_id', c).eq('status', 'pending').then((r) => { transfers = r.count || 0; }).catch(() => {}));
   let myEmp = null;
   if (can('attendance.record') && (state.clinic.modules || []).includes('hr')) tasks.push(q(sb.from('clinicos_employees').select('id').eq('clinic_id', c).eq('user_id', state.user.id).eq('active', true)).then((r) => { myEmp = r[0] || null; }).catch(() => {}));
+  let setup = null;
+  if (['owner', 'deputy_owner'].includes(state.clinic.role) && localStorage.getItem('setup_done_' + c) !== '1') tasks.push(setupCard(c, b).then((r) => { setup = r; }).catch(() => {}));
   await Promise.all(tasks);
 
   stats.append(
@@ -39,10 +41,36 @@ export async function dashboardPage() {
       h('button', { class: 'btn primary', onclick: () => run(() => punch('in', c, b), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
       h('button', { class: 'btn', onclick: () => run(() => punch('out', c, b), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
 
-  return h('div', {}, transfers ? h('div', { class: 'alert' }, `🔁 فيه ${transfers} طلب تحويل مريض لطبيب تاني مستني موافقتك — افتح الجرس 🔔 أو ملف المريض ← «تحويل لطبيب»`) : null, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
+  return h('div', {}, setup, transfers ? h('div', { class: 'alert' }, `🔁 فيه ${transfers} طلب تحويل مريض لطبيب تاني مستني موافقتك — افتح الجرس 🔔 أو ملف المريض ← «تحويل لطبيب»`) : null, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
     can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),
       table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
         { t: 'التليفون', f: (r) => r.patients?.phone || '—' }, { t: 'السبب', k: 'reason' }, { t: 'الحالة', f: (r) => statusBadge(r.status) }], appts, 'لا توجد مواعيد اليوم')) : null,
     low.length ? h('div', { class: 'card' }, h('h2', {}, '⚠️ أصناف قاربت على النفاد'),
       table([{ t: 'الصنف', k: 'name' }, { t: 'الرصيد', k: 'on_hand' }, { t: 'الحد الأدنى', k: 'minimum_qty' }], low)) : null);
+}
+
+/* first-time setup: what a new clinic still has to fill in, each step opening the right page */
+async function setupCard(c, b) {
+  const [s, svc, prices, team, pts] = await Promise.all([
+    q(sb.from('clinicos_clinic_settings').select('display_name,phone,address,work_days,whatsapp_phone_number_id,online_booking_enabled').eq('clinic_id', c)).then((r) => r[0] || {}),
+    sb.from('clinicos_services').select('id', { count: 'exact', head: true }).eq('clinic_id', c).eq('active', true),
+    sb.from('clinicos_branch_service_prices').select('service_id', { count: 'exact', head: true }).eq('branch_id', b).gt('price', 0),
+    sb.from('clinic_memberships').select('user_id', { count: 'exact', head: true }).eq('clinic_id', c).eq('active', true),
+    sb.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', c)]);
+  const steps = [
+    ['بيانات العيادة (الاسم والتليفون والعنوان والعملة)', !!(s.phone && s.address), '#/settings'],
+    ['الخدمات وأسعارها في الفرع ده', (svc.count || 0) > 0 && (prices.count || 0) > 0, '#/settings'],
+    ['إضافة الأطباء والموظفين (ابعتلهم كود الانضمام)', (team.count || 0) > 1, '#/staff'],
+    ['أيام ومواعيد العمل', (s.work_days || []).length > 0, '#/settings'],
+    ['تذكير المرضى على واتساب', !!s.whatsapp_phone_number_id, '#/settings'],
+    ['تفعيل الحجز الأونلاين (اختياري)', !!s.online_booking_enabled, '#/settings'],
+    ['تسجيل أول مريض', (pts.count || 0) > 0, '#/patients'],
+  ];
+  const done = steps.filter((x) => x[1]).length;
+  if (done === steps.length) { localStorage.setItem('setup_done_' + c, '1'); return null; }
+  return h('div', { class: 'card', style: 'border:2px solid #0f766e' },
+    h('div', { class: 'row' }, h('h2', {}, `🚀 تجهيز العيادة (${done} من ${steps.length})`), h('span', { class: 'spacer' }),
+      h('a', { href: '#', class: 'muted', onclick: (e) => { e.preventDefault(); localStorage.setItem('setup_done_' + c, '1'); e.target.closest('.card').remove(); } }, 'إخفاء')),
+    h('div', { style: 'height:8px;background:#eef1f4;border-radius:6px;overflow:hidden;margin:6px 0 10px' }, h('div', { style: `height:100%;width:${Math.round(done / steps.length * 100)}%;background:#0f766e` })),
+    ...steps.map(([t, ok, href]) => h('div', { class: 'row', style: 'padding:4px 0' }, h('span', {}, ok ? '✅' : '⬜'), ok ? h('span', { class: 'muted' }, t) : h('a', { href }, t))));
 }

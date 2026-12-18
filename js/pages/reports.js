@@ -1,4 +1,4 @@
-import { state, h, rpc, table, money, d, today, can } from '../core.js';
+import { sb, state, h, rpc, table, money, d, today, can, fetchAll, members, services, exportWorkbook, exportBtn } from '../core.js';
 
 export async function reportsPage() {
   const c = state.clinic.clinic_id;
@@ -11,14 +11,43 @@ export async function reportsPage() {
     const exp = can('expenses.read') ? await rpc('clinicos_expense_report', { p_clinic: c, p_from: f.period_start || anchor, p_to: f.period_end || anchor, p_branch: branch || null }).catch(() => []) : [];
     const expTotal = exp.reduce((s, r) => s + +r.total, 0);
     const payroll = pay?.[0]?.amount || 0;
+    // revenue by doctor and by service, from issued invoices in the period
+    const end1 = f.period_end ? new Date(new Date(f.period_end).getTime() + 864e5).toISOString().slice(0, 10) : null;
+    const lines = f.period_start ? await fetchAll(() => {
+      let qq = sb.from('clinicos_invoice_items').select('quantity,unit_price,discount_amount,performed_by,service_id,description,branch_id, clinicos_invoices!inner(status,issued_at)')
+        .eq('clinic_id', c).gte('clinicos_invoices.issued_at', f.period_start).lt('clinicos_invoices.issued_at', end1).not('clinicos_invoices.status', 'in', '(draft,void)');
+      return branch ? qq.eq('branch_id', branch) : qq;
+    }).catch(() => []) : [];
+    const [ppl, svcs] = await Promise.all([members().catch(() => []), services().catch(() => [])]);
+    const nameOf = (u) => { const m = ppl.find((x) => x.user_id === u); return m ? (m.full_name || m.email) : u ? 'غير معروف' : 'بدون طبيب'; };
+    const group = (key, label) => {
+      const m = new Map();
+      for (const l of lines) { const k = key(l); const r = m.get(k) || { name: label(l), count: 0, total: 0, discount: 0 }; r.count += +l.quantity; r.total += l.quantity * l.unit_price; r.discount += +l.discount_amount || 0; m.set(k, r); }
+      return [...m.values()].sort((a, b) => b.total - a.total);
+    };
+    const byDoc = group((l) => l.performed_by || '-', (l) => nameOf(l.performed_by));
+    const bySvc = group((l) => l.service_id || l.description, (l) => (svcs.find((s) => s.id === l.service_id)?.name) || l.description);
+    const linesTotal = byDoc.reduce((s, r) => s + r.total, 0);
+    const pct = (v) => linesTotal ? Math.round(v / linesTotal * 100) + '%' : '—';
+    const gcols = [{ t: 'الاسم', k: 'name' }, { t: 'عدد', f: (r) => +r.count.toFixed(2) }, { t: 'الإيراد', f: (r) => money(r.total) }, { t: 'الخصومات', f: (r) => money(r.discount) }, { t: 'النسبة', f: (r) => pct(r.total) }];
+    const sheetRows = (rows) => rows.map((r) => ({ الاسم: r.name, العدد: +r.count.toFixed(2), الإيراد: +r.total.toFixed(2), الخصومات: +r.discount.toFixed(2) }));
+    const xls = exportBtn('تصدير التقرير', async () => exportWorkbook('تقرير_' + period + '_' + (f.period_start || anchor), [
+      { name: 'الملخص', cols: ['البند', 'القيمة'], rows: [['من', f.period_start], ['إلى', f.period_end], ['قيمة الفواتير', +f.invoiced || 0], ['المحصّل', +f.collected || 0], ['المستحق على المرضى', +f.outstanding_as_of_end || 0],
+        ['المصروفات', expTotal], ['مرتبات مصروفة', +payroll || 0], ['صافي (محصّل − مصروفات)', (+f.collected || 0) - expTotal], ['عدد الفواتير', f.invoice_count ?? 0]].map(([a, v]) => ({ البند: a, القيمة: v })) },
+      { name: 'حسب الطبيب', rows: sheetRows(byDoc) }, { name: 'حسب الخدمة', rows: sheetRows(bySvc) },
+      { name: 'المصروفات', rows: exp.map((r) => ({ البند: r.category, العدد: +r.entries, الإجمالي: +r.total })) }]));
     const stat = (l, v, s) => h('div', { class: 'card stat' }, h('div', { class: 'v', style: s || '' }, v), h('div', { class: 'l' }, l));
     body.replaceChildren(
-      h('p', { class: 'muted' }, 'الفترة: ' + d(f.period_start) + ' — ' + d(f.period_end)),
+      h('div', { class: 'row' }, h('p', { class: 'muted', style: 'margin:0' }, 'الفترة: ' + d(f.period_start) + ' — ' + d(f.period_end)), h('span', { class: 'spacer' }), xls),
       h('div', { class: 'grid g4' }, stat('قيمة الفواتير', money(f.invoiced)), stat('المحصّل', money(f.collected)), stat('المستحق على المرضى', money(f.outstanding_as_of_end)),
         stat('صافي (محصّل − مصروفات)', money((+f.collected || 0) - expTotal), (+f.collected || 0) - expTotal < 0 ? 'color:#c2410c' : 'color:#15803d')),
       h('div', { class: 'grid g4' }, stat('عدد الفواتير', f.invoice_count ?? 0), stat('عدد الدفعات', f.payment_count ?? 0), stat('المصروفات', money(expTotal)), stat('مرتبات مصروفة', money(payroll))),
       h('div', { class: 'card' }, h('h2', {}, 'المصروفات حسب البند'), table([{ t: 'البند', k: 'category' }, { t: 'عدد', k: 'entries' }, { t: 'الإجمالي', f: (r) => money(r.total) },
-        { t: 'النسبة', f: (r) => expTotal ? Math.round((r.total / expTotal) * 100) + '%' : '—' }], exp, 'لا توجد مصروفات')));
+        { t: 'النسبة', f: (r) => expTotal ? Math.round((r.total / expTotal) * 100) + '%' : '—' }], exp, 'لا توجد مصروفات')),
+      h('div', { class: 'grid g2' },
+        h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ الإيراد حسب الطبيب'), table(gcols, byDoc, 'مفيش فواتير صادرة في الفترة دي')),
+        h('div', { class: 'card' }, h('h2', {}, '🦷 الإيراد حسب الخدمة'), table(gcols, bySvc, 'مفيش فواتير صادرة في الفترة دي'))),
+      h('p', { class: 'muted' }, 'الإيراد هنا من بنود الفواتير الصادرة في الفترة (بعد الخصم)، والمحصّل فعلًا في الأرقام اللي فوق.'));
   };
   const pSel = h('select', { style: 'width:auto', onchange: (e) => { period = e.target.value; load(); } }, [['daily', 'يومي'], ['weekly', 'أسبوعي'], ['monthly', 'شهري'], ['quarterly', 'ربع سنوي'], ['yearly', 'سنوي']].map(([v, l]) => h('option', { value: v, selected: v === period }, l)));
   const aI = h('input', { type: 'date', value: anchor, style: 'width:auto', onchange: (e) => { anchor = e.target.value; load(); } });

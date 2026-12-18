@@ -25,8 +25,9 @@
 <body>
   <div class="wrap" id="app"><div class="splash">جارِ التحميل…</div></div>
   <div id="toasts"></div>
+  <script src="js/vendor/supabase.js"></script>
   <script type="module">
-    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+    const { createClient } = window.supabase;
     import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
     for (const m of ['replaceChildren', 'append', 'prepend']) { const o = Element.prototype[m]; Element.prototype[m] = function (...n) { return o.apply(this, n.filter((x) => x != null && x !== false)); }; }
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });

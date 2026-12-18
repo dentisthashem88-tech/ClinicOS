@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText, badge, members, waLink } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js';
 import { setTitle } from '../app.js';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
@@ -40,37 +40,57 @@ async function receivablesView() {
 }
 
 async function invoicesView(params) {
-  let status = params?.status || '';
-  const body = h('div', {});
-  const load = async () => {
-    let qq = sb.from('clinicos_invoices').select('*, patients(full_name, file_number)').eq('branch_id', state.branch.id).order('issued_at', { ascending: false, nullsFirst: true }).limit(200);
+  let status = params?.status || '', text = '', from = '', to = '', page = 0;
+  const PAGE = 50;
+  const body = h('div', {}), more = h('div', { style: 'margin-top:10px;text-align:center' });
+  let shown = [];
+  const build = () => {
+    const byName = text && !/[0-9]/.test(text);
+    let qq = sb.from('clinicos_invoices').select(`id,number,status,issued_at,patient_id, patients${byName ? '!inner' : ''}(full_name, file_number), clinicos_invoice_items(quantity,unit_price)`)
+      .eq('branch_id', state.branch.id).order('issued_at', { ascending: false, nullsFirst: true }).order('number', { ascending: false });
     if (status) qq = qq.eq('status', status);
-    const rows = await q(qq);
-    body.replaceChildren(table([
-      { t: 'رقم الفاتورة', f: (r) => h('a', { href: '#/invoice/' + r.id }, r.number) },
-      { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
-      { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تاريخ الإصدار', f: (r) => d(r.issued_at) }], rows, 'لا توجد فواتير'));
+    if (text) qq = byName ? qq.ilike('patients.full_name', '%' + text + '%') : qq.ilike('number', '%' + text + '%');
+    if (from) qq = qq.gte('issued_at', from);
+    if (to) qq = qq.lt('issued_at', new Date(new Date(to).getTime() + 864e5).toISOString().slice(0, 10));
+    return qq;
   };
-  const sel = h('select', { style: 'width:auto', onchange: (e) => { status = e.target.value; load(); } },
+  const sum = (r) => (r.clinicos_invoice_items || []).reduce((s, i) => s + i.quantity * i.unit_price, 0);
+  const draw = () => body.replaceChildren(table([
+    { t: 'رقم الفاتورة', f: (r) => h('a', { href: '#/invoice/' + r.id }, r.number) },
+    { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
+    { t: 'الإجمالي', f: (r) => money(sum(r)) },
+    { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تاريخ الإصدار', f: (r) => d(r.issued_at) }], shown, text || from || to ? 'مفيش فواتير بالبحث ده' : 'لا توجد فواتير'));
+  const load = async (append = false) => {
+    page = append ? page + 1 : 0;
+    const rows = await q(build().range(page * PAGE, page * PAGE + PAGE - 1));
+    shown = append ? shown.concat(rows) : rows; draw();
+    more.replaceChildren(rows.length === PAGE ? h('button', { class: 'btn', onclick: () => run(() => load(true)) }, 'عرض فواتير أقدم') : '');
+  };
+  const sel = h('select', { style: 'width:auto', onchange: (e) => { status = e.target.value; run(() => load()); } },
     [['', 'كل الحالات'], ['draft', 'مسودة'], ['issued', 'صادرة'], ['part_paid', 'مدفوعة جزئيًا'], ['paid', 'مدفوعة'], ['void', 'ملغاة']].map(([v, l]) => h('option', { value: v, selected: v === status }, l)));
+  let tmr;
+  const search = h('input', { placeholder: '🔍 رقم الفاتورة أو اسم المريض', style: 'width:auto;min-width:220px', oninput: (e) => { clearTimeout(tmr); tmr = setTimeout(() => { text = e.target.value.trim(); run(() => load()); }, 350); } });
+  const fromI = h('input', { type: 'date', style: 'width:auto', title: 'من تاريخ', onchange: (e) => { from = e.target.value; run(() => load()); } });
+  const toI = h('input', { type: 'date', style: 'width:auto', title: 'إلى تاريخ', onchange: (e) => { to = e.target.value; run(() => load()); } });
   await load();
   const exp = exportBtn('تصدير الفواتير', async () => {
-    const rows = await q(sb.from('clinicos_invoices').select('number,status,issued_at, patients(full_name,file_number)').eq('branch_id', state.branch.id).order('issued_at', { ascending: false }).limit(5000));
-    exportCSV('الفواتير', [{ t: 'رقم الفاتورة', k: 'number' }, { t: 'المريض', f: (r) => r.patients?.full_name }, { t: 'رقم الملف', f: (r) => r.patients?.file_number }, { t: 'الحالة', f: (r) => statusBadge(r.status).textContent }, { t: 'تاريخ الإصدار', f: (r) => r.issued_at ? r.issued_at.slice(0, 10) : '' }], rows);
+    const rows = await fetchAll(build);
+    exportCSV('الفواتير', [{ t: 'رقم الفاتورة', k: 'number' }, { t: 'المريض', f: (r) => r.patients?.full_name }, { t: 'رقم الملف', f: (r) => r.patients?.file_number }, { t: 'الإجمالي', f: (r) => sum(r).toFixed(2) }, { t: 'الحالة', f: (r) => statusBadge(r.status).textContent }, { t: 'تاريخ الإصدار', f: (r) => r.issued_at ? r.issued_at.slice(0, 10) : '' }], rows);
   });
-  return h('div', {}, h('div', { class: 'row' }, sel, h('span', { class: 'spacer' }), exp, h('span', { class: 'muted' }, 'لإنشاء فاتورة افتح ملف المريض ← تبويب الفواتير')), h('div', { style: 'margin-top:12px' }, body));
+  return h('div', {}, h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' }, search, sel, h('span', { class: 'muted' }, 'من'), fromI, h('span', { class: 'muted' }, 'إلى'), toI, h('span', { class: 'spacer' }), exp),
+    h('p', { class: 'muted', style: 'margin:6px 0 0' }, 'لإنشاء فاتورة افتح ملف المريض ← تبويب الفواتير. التصدير بيطلع كل الفواتير اللي في البحث.'), h('div', { style: 'margin-top:12px' }, body), more);
 }
 
 export async function invoicePage({ id, refresh }) {
   const inv = (await q(sb.from('clinicos_invoices').select('*, patients(*)').eq('id', id)))[0];
   if (!inv) return h('div', { class: 'card empty' }, 'الفاتورة غير موجودة');
   setTitle('فاتورة ' + inv.number);
-  const [items, pays, revs, bal] = await Promise.all([
+  const [items, pays, bal] = await Promise.all([
     q(sb.from('clinicos_invoice_items').select('*').eq('invoice_id', id)),
     q(sb.from('clinicos_invoice_payments').select('*').eq('invoice_id', id).order('created_at')),
-    q(sb.from('clinicos_invoice_payment_reversals').select('*').eq('clinic_id', inv.clinic_id)).catch(() => []),
     rpc('clinicos_invoice_balance', { p_invoice: id }).catch(() => null),
   ]);
+  const revs = pays.length ? await q(sb.from('clinicos_invoice_payment_reversals').select('payment_id').in('payment_id', pays.map((p) => p.id))) : [];
   const reversed = new Set(revs.map((r) => r.payment_id));
   const total = items.reduce((s, i) => s + i.quantity * i.unit_price, 0);
   const draft = inv.status === 'draft';
@@ -111,7 +131,7 @@ export async function invoicePage({ id, refresh }) {
       toast(`تم إنشاء المطالبة: نصيب الجهة ${money(est.payer_share)} — نصيب المريض ${money(est.patient_share)}`);
     });
   } }, '🤝 مطالبة تأمين/نقابة'));
-  actions.append(h('button', { class: 'btn', onclick: () => printInvoice(inv, items, pays.filter((p) => !reversed.has(p.id)), total) }, '🖨️ طباعة'));
+  actions.append(h('button', { class: 'btn', onclick: () => printInvoice(inv, items, pays.filter((p) => !reversed.has(p.id)), total, est) }, '🖨️ طباعة'));
 
   return h('div', {},
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('b', {}, 'المريض: '), h('a', { href: '#/patient/' + inv.patient_id }, inv.patients?.full_name), ' — ملف ', inv.patients?.file_number),
@@ -147,9 +167,15 @@ export async function invoicePage({ id, refresh }) {
       { t: 'المرجع', k: 'reference' }, { t: '', f: (r) => reversed.has(r.id) ? statusBadge('void') : can('payments.reverse') ? h('button', { class: 'btn sm danger', onclick: () => confirmReason('عكس الدفعة', async (rs) => { await rpc('clinicos_reverse_invoice_payment', { p_payment: r.id, p_reason: rs }); refresh(); }) }, 'عكس') : '' }], pays, 'لا توجد مدفوعات')));
 }
 
-function printInvoice(inv, items, pays, total) {
+function printInvoice(inv, items, pays, total, est) {
   const paid = pays.reduce((s, p) => s + +p.amount, 0);
+  const disc = items.reduce((s, i) => s + (+i.discount_amount || 0), 0);
+  const insPaid = pays.filter((p) => p.method === 'insurance').reduce((s, p) => s + +p.amount, 0);
+  const selfPaid = paid - insPaid;
+  const split = est ? `<p>نصيب جهة التعاقد: ${money(est.payer_share)} — نصيب المريض: ${money(est.patient_share)}</p>
+  <h3>المدفوع من المريض: ${money(selfPaid)} — المتبقي على المريض: ${money(Math.max(0, +est.patient_share - selfPaid))}</h3>` : '';
   printDoc('فاتورة ' + inv.number, `<h2>فاتورة رقم ${esc(inv.number)}</h2><p>التاريخ: ${d(inv.issued_at || new Date())} — المريض: <b>${esc(inv.patients?.full_name)}</b> (ملف ${inv.patients?.file_number ?? ''})</p>
   <table><tr><th>الوصف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${items.map((i) => `<tr><td>${esc(i.description)}</td><td>${i.quantity}</td><td>${money(i.unit_price)}</td><td>${money(i.quantity * i.unit_price)}</td></tr>`).join('')}</table>
-  <h3>الإجمالي: ${money(total)} — المدفوع: ${money(paid)} — المتبقي: ${money(total - paid)}</h3>`);
+  ${disc > 0 ? `<p>إجمالي الخصومات المطبقة: ${money(disc)}</p>` : ''}
+  ${split || `<h3>الإجمالي: ${money(total)} — المدفوع: ${money(paid)} — المتبقي: ${money(total - paid)}</h3>`}${split ? `<p>إجمالي الفاتورة: ${money(total)}</p>` : ''}`);
 }

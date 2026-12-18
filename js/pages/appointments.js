@@ -197,7 +197,24 @@ export async function appointmentsPage({ params }) {
       if (!st0?.online_booking_enabled || !st0.booking_slug) return toast('الحجز الأونلاين مش مفعّل — فعّله من الإعدادات', true);
       copyLink(location.origin + location.pathname.replace(/index\.html$/, '') + 'book.html?c=' + st0.booking_slug);
     } }, '🔗 نسخ رابط الحجز'),
+    can('appointments.read') ? h('button', { class: 'btn', title: 'رسائل تذكير لمواعيد بكرة', onclick: () => run(() => tomorrowReminders(docName)) }, '📨 تذكيرات بكرة') : null,
     can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(null, reload) }, '＋ حجز موعد') : null), h('div', { style: 'margin-top:12px' }, body)));
   await reload();
   return wrap;
+}
+
+/* tomorrow's reminders: one tap per patient opens WhatsApp with the message ready (works without connecting Meta) */
+async function tomorrowReminders(docName) {
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() + 1);
+  const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
+  const [rows, c] = await Promise.all([q(sb.from('clinicos_appointments').select('id,starts_at,status,doctor_id,patient_id,patients!clinicos_appointments_patient_id_fkey(full_name,phone)')
+    .eq('branch_id', state.branch.id).gte('starts_at', d0.toISOString()).lt('starts_at', d1.toISOString()).order('starts_at')), clinicInfo()]);
+  const list = rows.filter((a) => !['cancelled', 'canceled', 'no_show'].includes(a.status));
+  const sent = new Set(JSON.parse(localStorage.getItem('rem_sent_' + d0.toISOString().slice(0, 10)) || '[]'));
+  const mark = (id) => { sent.add(id); localStorage.setItem('rem_sent_' + d0.toISOString().slice(0, 10), JSON.stringify([...sent])); };
+  const body = h('div', {}, h('p', { class: 'muted' }, `${list.length} موعد بكرة. اضغط «واتساب» لكل مريض، الرسالة بتتفتح جاهزة وانت بتبعتها من موبايلك.`),
+    table([{ t: 'الوقت', f: (a) => tm(a.starts_at) }, { t: 'المريض', f: (a) => a.patients?.full_name || '—' }, { t: 'الطبيب', f: (a) => docName[a.doctor_id] || '—' },
+      { t: '', f: (a) => a.patients?.phone ? h('a', { class: 'btn sm' + (sent.has(a.id) ? '' : ' primary'), target: '_blank', href: waLink(a.patients.phone, reminderText(c, a.patients.full_name, a, docName[a.doctor_id])),
+        onclick: (e) => { mark(a.id); e.currentTarget.classList.remove('primary'); e.currentTarget.textContent = '✓ اتبعت'; } }, sent.has(a.id) ? '✓ اتبعت' : '💬 واتساب') : h('span', { class: 'muted' }, 'مفيش رقم') }], list, 'مفيش مواعيد بكرة'));
+  modal('📨 تذكيرات مواعيد بكرة', body, []);
 }

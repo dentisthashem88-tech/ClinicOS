@@ -152,6 +152,7 @@ export function setTitle(t) { const el = document.getElementById('page-title'); 
 
 window.addEventListener('hashchange', render);
 sb.auth.onAuthStateChange((ev) => {
-  if (ev === 'PASSWORD_RECOVERY') { state.pendingRecovery = true; if (state.clinic || state.user) setTimeout(() => { if (state.pendingRecovery) { state.pendingRecovery = false; changePasswordModal(); } }, 800); }
+  // reset-password link: open the new-password window once the page has drawn
+  if (ev === 'PASSWORD_RECOVERY') { state.pendingRecovery = true; setTimeout(() => { if (state.pendingRecovery && state.user) { state.pendingRecovery = false; changePasswordModal(); toast('اكتب كلمة المرور الجديدة'); } }, 1500); }
   if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { state.contexts = []; state.clinic = null; clearCache(); render(); } });
 render().catch((e) => toast(errText(e), true));
