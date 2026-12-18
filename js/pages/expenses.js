@@ -5,8 +5,7 @@ const PAY = [['cash', 'نقدي'], ['bank_transfer', 'تحويل'], ['card', 'ب
 
 export async function expensesPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
-  const first = new Date(); first.setDate(1);
-  let from = first.toISOString().slice(0, 10), to = today();
+  let from = today().slice(0, 8) + '01', to = today();
   const cats = await q(sb.from('clinicos_expense_categories').select('*').eq('clinic_id', c).eq('active', true).order('name'));
   const body = h('div', {}), summary = h('div', {});
   const load = async () => {

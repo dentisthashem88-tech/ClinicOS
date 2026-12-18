@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services, today } from '../core.js';
 
 const KIND = { syndicate: 'نقابة', insurance: 'شركة تأمين', company: 'شركة', government: 'جهة حكومية', other: 'أخرى' };
 
@@ -26,7 +26,7 @@ export async function insurancePage() {
           h('button', { class: 'btn sm', onclick: () => formModal('تعاقد جديد مع ' + p.name, [
             { k: 'ref', t: 'رقم/مرجع العقد' }, { k: 'cov', t: 'نسبة التغطية الافتراضية %', type: 'number', value: 100, min: 0 },
             { k: 'disc', t: 'خصم على الأسعار %', type: 'number', value: 0, min: 0 }, { k: 'limit', t: 'حد سنوي لكل مريض (اختياري)', type: 'number' },
-            { k: 'from', t: 'يبدأ من', type: 'date', req: true, value: new Date().toISOString().slice(0, 10) }, { k: 'to', t: 'ينتهي في', type: 'date' },
+            { k: 'from', t: 'يبدأ من', type: 'date', req: true, value: today() }, { k: 'to', t: 'ينتهي في', type: 'date' },
             { k: 'method', t: 'طريقة الحساب (إزاي بنحاسب التعاقد ده)', type: 'textarea', full: true, ph: 'مثال: 80% على النقابة و20% على المريض، المطالبة آخر كل شهر بكشف مجمّع، السداد خلال 45 يوم' },
             { k: 'pre', t: 'محتاج موافقة مسبقة قبل الخدمة', type: 'checkbox' },
             { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true }],

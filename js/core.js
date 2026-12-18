@@ -11,7 +11,12 @@ for (const m of ['replaceChildren', 'append', 'prepend']) {
 }
 
 /* ---------- global state ---------- */
-export const state = { user: null, contexts: [], clinic: null, branch: null };
+export const state = { user: null, contexts: [], clinic: null, branch: null, settings: {} };
+/* per-clinic locale (Settings ← بيانات العيادة): currency, time zone, phone country code */
+const CUR = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', OMR: 'ر.ع', BHD: 'د.ب', JOD: 'د.أ', USD: '$', EUR: '€' };
+export const currencyLabel = () => CUR[state.settings?.currency] || state.settings?.currency || CURRENCY;
+export const tz = () => state.settings?.timezone || 'Africa/Cairo';
+export const countryCode = () => String(state.settings?.phone_country_code || '20').replace(/[^0-9]/g, '') || '20';
 export const can = (perm) => !!state.clinic && (state.clinic.role === 'owner' || (state.clinic.permissions || []).includes(perm));
 export const writable = () => ['active', 'trial'].includes(state.clinic?.subscription?.status) && new Date(state.clinic?.subscription?.expires_at) > new Date();
 
@@ -108,11 +113,23 @@ export async function run(fn, okMsg) {
 }
 
 /* ---------- formatting ---------- */
-export const money = (v) => (v == null ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + CURRENCY);
+export const money = (v) => (v == null ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + currencyLabel());
 export const dt = (v) => (v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 export const d = (v) => (v ? new Date(v).toLocaleDateString('ar-EG', { dateStyle: 'medium' }) : '—');
 export const tm = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
-export const today = () => new Date().toISOString().slice(0, 10);
+/** the calendar day in the clinic's own time zone (not UTC), as YYYY-MM-DD */
+export const dayISO = (date = new Date()) => new Date(date).toLocaleDateString('en-CA', { timeZone: tz() });
+export const today = () => dayISO();
+export const daysAgo = (n) => dayISO(Date.now() - n * 864e5);
+/** reads every row of a query page by page (the server returns at most 1000 rows per request) */
+export async function fetchAll(make, pageSize = 1000) {
+  const out = [];
+  for (let from = 0; ; from += pageSize) {
+    const rows = await q(make().range(from, from + pageSize - 1));
+    out.push(...rows);
+    if (rows.length < pageSize) return out;
+  }
+}
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- DOM helpers ---------- */
@@ -247,7 +264,7 @@ export function exportCSV(filename, cols, rows) {
   const csv = [cols.map((c) => cell(c.t)).join(','), ...rows.map((r) => cols.map((c) => cell(c.f ? c.f(r) : r[c.k])).join(','))].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = filename.replace(/[^\w؀-ۿ-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.download = filename.replace(/[^\w؀-ۿ-]+/g, '_') + '_' + today() + '.csv';
   document.body.append(a); a.click(); a.remove();
 }
 export function exportBtn(label, fn) { return h('button', { class: 'btn', onclick: () => run(fn, 'تم التصدير — افتح الملف بـ Excel') }, '⬇️ ' + (label || 'تصدير Excel')); }
@@ -274,7 +291,14 @@ export async function printDoc(title, bodyHtml) {
 /** Resolves once the signed-in user has accepted the current terms + privacy policy. */
 export async function ensureLegal(app) {
   if (state.legalOk) return;
-  if (await rpc('clinicos_has_accepted_legal').catch(() => true)) { state.legalOk = true; return; }
+  let accepted;
+  try { accepted = await rpc('clinicos_has_accepted_legal'); }
+  catch (e) {
+    app.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'box' }, h('h1', {}, '⚠️ تعذر الاتصال'), h('p', {}, 'مش قادرين نوصل للسيرفر دلوقتي. اتأكد من الإنترنت وجرّب تاني.'),
+      h('button', { class: 'btn primary', style: 'width:100%;justify-content:center', onclick: () => location.reload() }, 'إعادة المحاولة'))));
+    throw e;
+  }
+  if (accepted) { state.legalOk = true; return; }
   if (localStorage.getItem('legal_agreed') === LEGAL_VERSION) {
     await rpc('clinicos_accept_legal', { p_user_agent: navigator.userAgent }); localStorage.removeItem('legal_agreed'); state.legalOk = true; return;
   }
@@ -297,7 +321,15 @@ export async function ensureLegal(app) {
 }
 
 /* ---------- send an invitation by WhatsApp or e-mail (opens the user's own app; nothing is sent by us) ---------- */
-export const waNumber = (p) => { const d = String(p || '').replace(/[^0-9]/g, ''); return d.startsWith('0') ? '20' + d.slice(1) : d; };
+/** phone → international digits for wa.me, using the clinic's country code (Egypt 20, Saudi 966, UAE 971 …) */
+export const waNumber = (p) => {
+  let d = String(p || '').replace(/[^0-9]/g, ''); const cc = countryCode();
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith(cc) && d.length > 10) return d;
+  if (d.startsWith('0')) return cc + d.slice(1);
+  return d.length && d.length <= 10 ? cc + d : d;
+};
+export const waLink = (p, text) => 'https://wa.me/' + waNumber(p) + (text ? '?text=' + encodeURIComponent(text) : '');
 export function sendInviteModal({ title = 'إرسال دعوة', subject, message, email = '', phone = '' }) {
   const f = form([
     { k: 'phone', t: 'رقم واتساب (اختياري)', type: 'tel', value: phone, ph: '01xxxxxxxxx' },

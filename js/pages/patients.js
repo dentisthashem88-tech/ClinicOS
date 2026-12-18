@@ -1,5 +1,5 @@
 import { packagesTab, aestheticTab, photosTab } from './derma.js';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today } from '../core.js';
 import { setTitle, go } from '../app.js';
 import { consentFormHtml } from '../legal.js';
 import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js';
@@ -98,7 +98,7 @@ export async function newPatient(after) {
       const c = state.clinic.clinic_id;
       const py = (await q(sb.from('clinicos_payers').insert({ clinic_id: c, name: _newname, kind: _newkind || 'syndicate', payment_terms_days: 30 }).select('id')))[0];
       const ct = (await q(sb.from('clinicos_payer_contracts').insert({ clinic_id: c, payer_id: py.id, default_coverage_percent: _newcov === '' ? 100 : +_newcov, discount_percent: 0,
-        starts_on: new Date().toISOString().slice(0, 10) }).select('id')))[0];
+        starts_on: today() }).select('id')))[0];
       contract = ct.id;
     }
     const id = await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: state.branch.id, p_data: data });
@@ -146,7 +146,7 @@ export async function patientPage({ id, params }) {
       h('div', { class: 'muted' }, [p.phone, p.gender === 'male' ? 'ذكر' : p.gender === 'female' ? 'أنثى' : null, age(p.date_of_birth) != null ? age(p.date_of_birth) + ' سنة' : null].filter(Boolean).join(' · '))),
     h('span', { class: 'spacer' }),
     can('appointments.write') ? h('button', { class: 'btn primary', onclick: () => bookAppointment(p, () => { cur = 'appts'; draw(); }) }, '📅 حجز موعد') : null,
-    p.phone ? h('a', { class: 'btn', href: 'https://wa.me/' + p.phone.replace(/^0/, '20').replace(/^\+/, ''), target: '_blank' }, '💬 واتساب') : null,
+    p.phone ? h('a', { class: 'btn', href: waLink(p.phone), target: '_blank' }, '💬 واتساب') : null,
     h('button', { class: 'btn', onclick: () => sendAfterCare(p) }, '📋 تعليمات بعد الإجراء')));
   await draw();
   return h('div', {}, header, h('div', { class: 'card' }, bar, body));
@@ -328,7 +328,7 @@ async function plansTab(p, redraw) {
       { k: 'invoice', t: 'إضافته لفاتورة', type: 'select', full: true, options: [['', 'بدون فاتورة الآن'], ...(can('billing.write') ? [['new', '＋ فاتورة جديدة']] : []), ...invs.map((i) => [i.id, 'فاتورة مسودة ' + i.number])] },
     ], async (v) => {
       let inv = v.invoice || null;
-      if (inv === 'new') inv = await rpc('clinicos_create_invoice', { p_clinic: p.clinic_id, p_branch: p.branch_id, p_patient: p.id, p_number: 'INV-' + Date.now().toString(36).toUpperCase() });
+      if (inv === 'new') inv = await rpc('clinicos_create_invoice', { p_clinic: p.clinic_id, p_branch: state.branch.id, p_patient: p.id, p_number: null });
       await rpc('clinicos_complete_plan_item', { p_item: it.id, p_invoice: inv }); toast('تم التسجيل'); redraw();
     }, 'تأكيد التنفيذ');
   }
@@ -348,7 +348,7 @@ async function visitsTab(p, redraw) {
     { k: 'follow_up', t: 'المتابعة', type: 'textarea', full: true },
   ], async (v) => {
     if ((v.prescription || v.follow_up) && !v.examination) throw new Error('اكتب الفحص أولاً');
-    await q(sb.from('clinicos_clinical_notes').insert({ clinic_id: p.clinic_id, branch_id: p.branch_id, patient_id: p.id, author_id: (await sb.auth.getUser()).data.user.id,
+    await q(sb.from('clinicos_clinical_notes').insert({ clinic_id: p.clinic_id, branch_id: state.branch.id, patient_id: p.id, author_id: (await sb.auth.getUser()).data.user.id,
       specialty_id: v.specialty || null, note: v.note, examination: v.examination || null, prescription: v.prescription || null, follow_up: v.follow_up || null }));
     toast('تم حفظ الزيارة'); redraw();
   }) }, '＋ زيارة جديدة'));
@@ -375,7 +375,7 @@ async function billsTab(p) {
   const rows = await q(sb.from('clinicos_invoices').select('*').eq('patient_id', p.id).order('issued_at', { ascending: false, nullsFirst: true }));
   const wrap = h('div', {});
   if (can('billing.write')) wrap.append(h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: () => run(async () => {
-    const id = await rpc('clinicos_create_invoice', { p_clinic: p.clinic_id, p_branch: p.branch_id, p_patient: p.id, p_number: 'INV-' + Date.now().toString(36).toUpperCase() }); go('invoice/' + id);
+    const id = await rpc('clinicos_create_invoice', { p_clinic: p.clinic_id, p_branch: state.branch.id, p_patient: p.id, p_number: null }); go('invoice/' + id);
   }) }, '＋ فاتورة جديدة'));
   wrap.append(table([{ t: 'رقم', f: (r) => h('a', { href: '#/invoice/' + r.id }, r.number) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تاريخ الإصدار', f: (r) => d(r.issued_at) }], rows, 'لا توجد فواتير'));
   return wrap;
@@ -404,7 +404,7 @@ async function filesTab(p, redraw) {
       if (f.size > 50 * 1024 * 1024) { toast('الملف أكبر من 50 ميجا: ' + f.name, true); continue; }
       try {
         toast('جارِ رفع ' + f.name + '…');
-        const row = await rpc('clinicos_begin_patient_file', { p_clinic: p.clinic_id, p_branch: p.branch_id, p_patient: p.id, p_category: 'patient', p_name: f.name.slice(0, 180), p_mime: mime, p_size: f.size, p_order: null });
+        const row = await rpc('clinicos_begin_patient_file', { p_clinic: p.clinic_id, p_branch: state.branch.id, p_patient: p.id, p_category: 'patient', p_name: f.name.slice(0, 180), p_mime: mime, p_size: f.size, p_order: null });
         const { error } = await sb.storage.from('clinicos-patient-files').upload(row.object_path, f, { contentType: mime, upsert: false });
         if (error) throw error;
         await rpc('clinicos_finalize_patient_file', { p_file: row.id });
@@ -419,7 +419,8 @@ async function filesTab(p, redraw) {
     if (r.mime_type.startsWith('image/')) modal(r.file_name, h('img', { src: data.signedUrl, style: 'max-width:100%;border-radius:8px' }), [{ t: '⬇️ تنزيل', fn: () => window.open(data.signedUrl) }]);
     else window.open(data.signedUrl, '_blank');
   };
-  const del = async (r) => {
+  const del = (r) => modal('حذف ملف المريض؟', h('p', {}, `هيتم حذف «${r.file_name}» نهائيًا ومش هيرجع تاني. متأكد؟`), [{ t: '🗑️ حذف نهائي', cls: 'danger', fn: () => delNow(r) }]);
+  const delNow = async (r) => {
     try {
       const { error } = await sb.storage.from('clinicos-patient-files').remove([r.object_path]); if (error) throw error;
       await rpc('clinicos_close_patient_file', { p_file: r.id }); toast('تم الحذف'); redraw();

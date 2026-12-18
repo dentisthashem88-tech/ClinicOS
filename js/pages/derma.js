@@ -1,11 +1,10 @@
 /* Dermatology & aesthetics: session packages, laser/injection session records with a face/body map, before/after photos. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, form, formData, money, d, dt, badge, doctors, errText, confirmReason } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, form, formData, money, d, dt, badge, doctors, errText, confirmReason, today, daysAgo } from '../core.js';
 
 const KIND = { laser: 'ليزر', injection: 'حقن (بوتكس/فيلر)', peel: 'تقشير', skin: 'جلسة بشرة', hair: 'شعر/بلازما', other: 'أخرى' };
 const STAGE = { before: 'قبل', after: 'بعد', progress: 'أثناء العلاج' };
 const AREAS = ['الوش كامل', 'الجبهة', 'حوالين العين', 'الخدود', 'الشفايف', 'الذقن', 'الرقبة', 'الإبط', 'الدراع', 'الرجل', 'البطن', 'الضهر', 'البكيني', 'فروة الراس', 'منطقة أخرى'];
 const VIEW = { face: 'الوش', front: 'الجسم من قدام', back: 'الجسم من ورا' };
-const today = () => new Date().toISOString().slice(0, 10);
 
 /* ---------- packages ---------- */
 const PST = { active: ['شغال', 'ok'], completed: ['خلص', 'info'], cancelled: ['ملغي', 'danger'] };
@@ -240,7 +239,7 @@ export async function packagesPage() {
     wrap.replaceChildren(
       h('div', { class: 'grid g4' }, ...[['باكدجات شغالة', act.length], ['جلسات فاضلة على المرضى', act.reduce((s, r) => s + r.sessions_total - r.sessions_used, 0)],
         ['قيمة الجلسات الفاضلة', money(act.reduce((s, r) => s + (r.price - r.discount) * (r.sessions_total - r.sessions_used) / r.sessions_total, 0))],
-        ['تنتهي خلال 30 يوم', act.filter((r) => r.expires_on && r.expires_on <= new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)).length]]
+        ['تنتهي خلال 30 يوم', act.filter((r) => r.expires_on && r.expires_on <= daysAgo(-30)).length]]
         .map(([l, v]) => h('div', { class: 'card stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l)))),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, '🎟️ الباكدجات'), h('span', { class: 'spacer' }),
         w ? h('button', { class: 'btn primary', onclick: () => formModal('＋ باكدج جديد', fields(), async (v) => { await q(sb.from('clinicos_packages').insert({ clinic_id: c, ...vals(v) })); toast('اتضاف الباكدج'); draw(); }) }, '＋ باكدج جديد') : null),

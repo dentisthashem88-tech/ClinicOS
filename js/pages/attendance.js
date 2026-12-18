@@ -1,5 +1,5 @@
 /* Attendance rules: location / QR check-in, late-early-overtime-absence adjustments with owner approval. */
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, errText, printDoc, esc, exportBtn, exportCSV } from '../core.js';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV } from '../core.js';
 
 /* ---------- phone helpers ---------- */
 export function getPos() {
@@ -120,7 +120,7 @@ export async function adjustmentsTab({ c, emps, draw }) {
 
 /** "My adjustments" list for the employee's own tab. */
 export async function myAdjustments(empId) {
-  const rows = await q(sb.from('clinicos_attendance_adjustments').select('*').eq('employee_id', empId).gte('work_date', new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10)).order('work_date', { ascending: false }));
+  const rows = await q(sb.from('clinicos_attendance_adjustments').select('*').eq('employee_id', empId).gte('work_date', daysAgo(62)).order('work_date', { ascending: false }));
   return h('div', {}, h('h3', {}, 'الخصومات والإضافي (آخر شهرين)'),
     table([{ t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] }, { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
       { t: 'المبلغ', f: (r) => money(r.status === 'pending' ? r.computed_amount : r.approved_amount) }, { t: 'الحالة', f: (r) => badge(...ADJ_ST[r.status]) }], rows, 'لا يوجد'));

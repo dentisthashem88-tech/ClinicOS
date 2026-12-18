@@ -1,4 +1,4 @@
-import { sb, state, can, h, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
+import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientPage } from './pages/patients.js';
@@ -71,6 +71,7 @@ async function loadContext() {
     state.clinic.practices = await rpc('clinicos_my_practices', { p_clinic: state.clinic.clinic_id }).catch(() => false);
     const br = state.clinic.branches || [];
     state.branch = br.find((b) => b.id === savedB) || br.find((b) => b.status === 'active') || br[0] || null;
+    state.settings = (await q(sb.from('clinicos_clinic_settings').select('currency,timezone,phone_country_code').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
   }
 }
 
@@ -145,9 +146,12 @@ export async function render() {
     console.error(e);
     holder.replaceChildren(h('div', { class: 'card' }, h('b', {}, 'حدث خطأ: '), errText(e)));
   }
+  if (state.pendingRecovery) { state.pendingRecovery = false; changePasswordModal(); toast('اكتب كلمة المرور الجديدة'); }
 }
 export function setTitle(t) { const el = document.getElementById('page-title'); if (el) el.textContent = t; }
 
 window.addEventListener('hashchange', render);
-sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { state.contexts = []; state.clinic = null; clearCache(); render(); } });
+sb.auth.onAuthStateChange((ev) => {
+  if (ev === 'PASSWORD_RECOVERY') { state.pendingRecovery = true; if (state.clinic || state.user) setTimeout(() => { if (state.pendingRecovery) { state.pendingRecovery = false; changePasswordModal(); } }, 800); }
+  if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { state.contexts = []; state.clinic = null; clearCache(); render(); } });
 render().catch((e) => toast(errText(e), true));

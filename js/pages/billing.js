@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText, badge, members } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText, badge, members, waLink } from '../core.js';
 import { setTitle } from '../app.js';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
@@ -25,7 +25,7 @@ async function receivablesView() {
     const body = `مرحبًا ${r.full_name}، نود تذكيركم بوجود رصيد مستحق قدره ${money(r.balance)} لدى ${state.clinic.clinic_name}. شكرًا لتعاونكم.`;
     await rpc('clinicos_queue_custom_message', { p_patient: r.patient_id, p_body: body, p_kind: 'balance_due' });
   }, 'تمت إضافة التذكير لطابور واتساب');
-  const wa = (r) => 'https://wa.me/' + String(r.phone || '').replace(/^0/, '20').replace(/^\+/, '') + '?text=' + encodeURIComponent(`مرحبًا ${r.full_name}، نود تذكيركم بوجود رصيد مستحق قدره ${money(r.balance)} لدى ${state.clinic.clinic_name}. شكرًا لكم.`);
+  const wa = (r) => waLink(r.phone, `مرحبًا ${r.full_name}، نود تذكيركم بوجود رصيد مستحق قدره ${money(r.balance)} لدى ${state.clinic.clinic_name}. شكرًا لكم.`);
   const cols = [{ t: 'المريض', k: 'full_name' }, { t: 'رقم الملف', k: 'file_number' }, { t: 'الموبايل', k: 'phone' }, { t: 'عدد الفواتير', k: 'invoices' },
     { t: 'الإجمالي', k: 'total' }, { t: 'المدفوع', k: 'paid' }, { t: 'المتبقي', k: 'balance' }, { t: 'أقدم فاتورة (يوم)', f: (r) => days(r.oldest_issue) }];
   return h('div', {},

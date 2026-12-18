@@ -12,6 +12,9 @@ export async function settingsPage() {
     const waSt = await rpc('clinicos_whatsapp_status', { p_clinic: c }).catch(() => null);
     const f = form([{ k: 'display_name', t: 'اسم العيادة الظاهر في الرسائل والفواتير', value: s.display_name || state.clinic.clinic_name },
       { k: 'phone', t: 'تليفون العيادة', value: s.phone }, { k: 'address', t: 'العنوان', full: true, value: s.address },
+      { k: 'currency', t: 'العملة', type: 'select', value: s.currency || 'EGP', options: [['EGP', 'جنيه مصري (ج.م)'], ['SAR', 'ريال سعودي (ر.س)'], ['AED', 'درهم إماراتي (د.إ)'], ['KWD', 'دينار كويتي (د.ك)'], ['QAR', 'ريال قطري (ر.ق)'], ['OMR', 'ريال عماني (ر.ع)'], ['BHD', 'دينار بحريني (د.ب)'], ['JOD', 'دينار أردني (د.أ)'], ['USD', 'دولار أمريكي ($)']] },
+      { k: 'timezone', t: 'توقيت العيادة', type: 'select', value: s.timezone || 'Africa/Cairo', options: [['Africa/Cairo', 'مصر (القاهرة)'], ['Asia/Riyadh', 'السعودية (الرياض)'], ['Asia/Dubai', 'الإمارات (دبي)'], ['Asia/Kuwait', 'الكويت'], ['Asia/Qatar', 'قطر'], ['Asia/Muscat', 'عُمان'], ['Asia/Bahrain', 'البحرين'], ['Asia/Amman', 'الأردن']] },
+      { k: 'phone_country_code', t: 'كود الدولة لأرقام المرضى (واتساب)', type: 'select', value: s.phone_country_code || '20', options: [['20', 'مصر +20'], ['966', 'السعودية +966'], ['971', 'الإمارات +971'], ['965', 'الكويت +965'], ['974', 'قطر +974'], ['968', 'عُمان +968'], ['973', 'البحرين +973'], ['962', 'الأردن +962']] },
       { k: 'default_appointment_minutes', t: 'مدة الموعد الافتراضية (دقيقة)', type: 'number', value: s.default_appointment_minutes },
       { k: 'reminders_enabled', t: 'تفعيل تذكير المواعيد', type: 'checkbox', value: s.reminders_enabled },
       { k: 'reminder_hours', t: 'التذكير قبل الموعد بـ (ساعات، افصل بفاصلة)', value: (s.reminder_hours || []).join(',') }]);
@@ -60,6 +63,7 @@ export async function settingsPage() {
         f, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => run(async () => {
           const v = formData(f);
           await rpc('clinicos_save_clinic_settings', { p_clinic: c, p_data: { ...v, reminder_hours: v.reminder_hours.split(',').map((x) => +x.trim()).filter(Boolean) } });
+          Object.assign(state.settings, { currency: v.currency, timezone: v.timezone, phone_country_code: v.phone_country_code });
         }, 'تم الحفظ') }, 'حفظ')),
       ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ دورك في العيادة'),
         h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!state.clinic.practices, style: 'width:auto',

@@ -42,7 +42,7 @@ export async function addServiceModal(p, payer, after) {
   if (!me) fields.push({ k: 'doc', t: 'الطبيب اللي عمل الخدمة', type: 'select', full: true, options: [['', '—'], ...docs.map((d) => [d.doctor_id, d.label])] });
   formModal('＋ خدمة اتعملت للمريض', fields, async (v) => {
     const dv = v.dv === '' ? null : +v.dv;
-    const r = await rpc('clinicos_add_visit_service', { p_patient: p.id, p_service: v.s, p_quantity: +v.qty || 1,
+    const r = await rpc('clinicos_add_visit_service', { p_patient: p.id, p_branch: state.branch.id, p_service: v.s, p_quantity: +v.qty || 1,
       p_discount_percent: v.dt === 'pct' ? dv : null, p_discount_amount: v.dt === 'amt' ? dv : null, p_discount_note: v.dn || null,
       p_on_contract: v.on === '1' ? true : v.on === '0' ? false : null, p_tooth: v.tooth || null, p_doctor: v.doc || null });
     toast(`اتسجلت: ${money(r.net)}${+r.discount ? ' بعد خصم ' + money(r.discount) : ''} — ${r.on_contract ? 'على التعاقد' : 'على المريض'}`);
