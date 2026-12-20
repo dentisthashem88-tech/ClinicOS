@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, money, tm, today, table, statusBadge, run, toast } from '../core.js';
+import { sb, state, can, h, q, rpc, money, tm, today, table, statusBadge, run, toast, doctors } from '../core.js';
 import { punch } from './attendance.js';
 
 export async function dashboardPage() {
@@ -10,8 +10,10 @@ export async function dashboardPage() {
 
   const tasks = [];
   let appts = [];
-  if (can('appointments.read')) tasks.push(q(sb.from('clinicos_appointments').select('id,starts_at,status,reason,patient_id,patients!clinicos_appointments_patient_id_fkey(full_name,phone)')
+  if (can('appointments.read')) tasks.push(q(sb.from('clinicos_appointments').select('id,starts_at,status,reason,patient_id,doctor_id,patients!clinicos_appointments_patient_id_fkey(full_name,phone)')
     .eq('branch_id', b).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')).then((r) => { appts = r; }));
+  let docs = [];
+  if (can('appointments.read')) tasks.push(doctors().then((r) => { docs = r || []; }).catch(() => {}));
   let fin = null;
   if (can('reports.financial')) tasks.push(rpc('clinicos_financial_report', { p_clinic: c, p_period: 'monthly', p_anchor: today(), p_branch: b }).then((r) => { fin = r?.[0]; }).catch(() => {}));
   let low = [];
@@ -36,6 +38,13 @@ export async function dashboardPage() {
     fin ? stat('المحصّل هذا الشهر', money(fin.collected)) : stat('—', '—'),
     fin ? stat('المستحق', money(fin.outstanding_as_of_end)) : stat('أصناف قاربت على النفاد', low.length));
 
+  const docName = Object.fromEntries(docs.map((x) => [x.doctor_id, x.label]));
+  const liveAppts = appts.filter((a) => !['cancelled', 'canceled'].includes(a.status));
+  const perDoc = new Map();
+  for (const a of liveAppts) { const k = a.doctor_id || ''; perDoc.set(k, (perDoc.get(k) || 0) + 1); }
+  const docChips = perDoc.size ? h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin:4px 0 10px' },
+    [...perDoc.entries()].sort((x, y) => y[1] - x[1]).map(([k, n]) => h('span', { class: 'badge', style: 'background:#e6f6f4;color:#0f766e;padding:4px 10px;border-radius:999px;font-size:13px' },
+      '👨‍⚕️ ' + (k ? (docName[k] || 'طبيب') : 'بدون طبيب') + ': ' + n + ' حجز'))) : null;
   const attendance = myEmp ? h('div', { class: 'card' }, h('h2', {}, '🕒 الحضور والانصراف'),
     h('div', { class: 'row' },
       h('button', { class: 'btn primary', onclick: () => run(() => punch('in', c, b), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
@@ -43,7 +52,9 @@ export async function dashboardPage() {
 
   return h('div', {}, setup, transfers ? h('div', { class: 'alert' }, `🔁 فيه ${transfers} طلب تحويل مريض لطبيب تاني مستني موافقتك — افتح الجرس 🔔 أو ملف المريض ← «تحويل لطبيب»`) : null, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
     can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),
+      docChips,
       table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
+        { t: 'الطبيب', f: (r) => r.doctor_id ? h('b', {}, docName[r.doctor_id] || 'طبيب') : h('span', { class: 'muted' }, 'بدون تحديد') },
         { t: 'التليفون', f: (r) => r.patients?.phone || '—' }, { t: 'السبب', k: 'reason' }, { t: 'الحالة', f: (r) => statusBadge(r.status) }], appts, 'لا توجد مواعيد اليوم')) : null,
     low.length ? h('div', { class: 'card' }, h('h2', {}, '⚠️ أصناف قاربت على النفاد'),
       table([{ t: 'الصنف', k: 'name' }, { t: 'الرصيد', k: 'on_hand' }, { t: 'الحد الأدنى', k: 'minimum_qty' }], low)) : null);
