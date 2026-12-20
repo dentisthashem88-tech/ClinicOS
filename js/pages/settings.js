@@ -52,7 +52,15 @@ export async function settingsPage() {
         bf, h('div', { class: 'row', style: 'margin-top:10px' },
           h('button', { class: 'btn primary', onclick: () => run(async () => {
             const v = formData(bf); v.work_days = [...daysBox.querySelectorAll('input:checked')].map((i) => +i.value);
-            await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: v }); draw();
+            // booking link: English small letters, numbers and dashes only (spaces become dashes)
+            const typed = String(v.booking_slug || '').trim();
+            const slug = typed.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+            if (typed && slug.length < 3) throw new Error('اسم رابط الحجز لازم يكون بالإنجليزي (حروف صغيرة وأرقام وشرطة)، 3 حروف على الأقل — مثال: dr-ahmed-dental');
+            if (v.online_booking_enabled && !slug && !s.booking_slug) throw new Error('اكتب اسم لرابط الحجز الأول (بالإنجليزي، مثال: dr-ahmed-dental) عشان تفعّل الحجز الأونلاين');
+            v.booking_slug = slug;
+            await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: v });
+            if (slug && slug !== typed) toast('اسم الرابط اتظبط لـ: ' + slug);
+            draw();
           }, 'تم الحفظ') }, 'حفظ'),
           s.online_booking_enabled && s.booking_slug ? h('button', { class: 'btn primary', onclick: () => copyLink(bookUrl) }, '📋 نسخ الرابط') : null,
           s.online_booking_enabled && s.booking_slug ? h('input', { readonly: true, value: bookUrl, style: 'direction:ltr;max-width:420px', onclick: (e) => { e.target.select(); copyLink(bookUrl); } }) : null,
