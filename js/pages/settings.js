@@ -1,3 +1,4 @@
+import { updateAppIcon } from '../appicon.js';
 import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js';
 import { branchCheckinCard, hrPolicyCard } from './attendance.js';
 import { onlineSlotsCard, copyLink } from './onlineslots.js';
@@ -37,14 +38,14 @@ export async function settingsPage() {
         const scale = Math.min(1, 320 / Math.max(img.width, img.height)); const cv = document.createElement('canvas');
         cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
         const data = cv.toDataURL('image/png');
-        run(async () => { await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: { logo_data: data } }); draw(); }, 'تم حفظ الشعار');
+        run(async () => { await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: { logo_data: data } }); updateAppIcon(state.clinic, data, s.display_name); draw(); }, 'تم حفظ الشعار — هيبقى أيقونة البرنامج للي هينزّله من دلوقتي');
       }; img.src = URL.createObjectURL(f);
     } });
     wrap.replaceChildren(
-      h('div', { class: 'card' }, h('h2', {}, '🖼️ شعار العيادة'), h('div', { class: 'row' },
+      h('div', { class: 'card' }, h('h2', {}, '🖼️ شعار العيادة'), h('p', { class: 'muted', style: 'margin-top:0' }, 'الشعار بيظهر على الروشتة والفواتير، وبيبقى أيقونة البرنامج على الموبايل لأي حد هينزّله بعد ما ترفعه. اللي منزّل البرنامج قبل كده يمسحه من الشاشة وينزّله تاني عشان الأيقونة تتغير. ولو مفيش شعار، بتظهر أيقونة التخصص.'), h('div', { class: 'row' },
         s.logo_data ? h('img', { src: s.logo_data, style: 'max-height:80px;max-width:180px;border:1px solid #e3e8ee;border-radius:8px;padding:4px' }) : h('span', { class: 'muted' }, 'لا يوجد شعار'),
         logoInput, h('button', { class: 'btn', onclick: () => logoInput.click() }, s.logo_data ? 'تغيير الشعار' : 'رفع الشعار'),
-        s.logo_data ? h('button', { class: 'btn danger', onclick: () => run(async () => { await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: { logo_data: '' } }); draw(); }, 'تم الحذف') }, 'حذف') : null),
+        s.logo_data ? h('button', { class: 'btn danger', onclick: () => run(async () => { await rpc('clinicos_save_booking_settings', { p_clinic: c, p_data: { logo_data: '' } }); updateAppIcon(state.clinic, null, s.display_name); draw(); }, 'تم الحذف — رجعت أيقونة التخصص') }, 'حذف') : null),
         h('p', { class: 'muted' }, 'يظهر على الفواتير والروشتات وصفحة الحجز الأونلاين.')),
       h('div', { class: 'card' }, h('h2', {}, '🌐 الحجز الأونلاين للمرضى'),
         h('p', { class: 'muted' }, 'صفحة عامة يحجز منها المريض موعدًا بنفسه من الموبايل. الطلب يصلك في صفحة المواعيد لتؤكده، وبعد التأكيد يُضاف المريض والموعد ويصله تذكير.'),

@@ -18,7 +18,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'ClinicOS', body: e.data ? e.data.text() : '' }; }
   e.waitUntil((async () => {
-    await self.registration.showNotification(d.title || 'ClinicOS', { body: d.body || '', icon: 'assets/icon.svg', badge: 'assets/icon.svg', dir: 'rtl', lang: 'ar', tag: d.id || undefined, data: { link: d.link || '' } });
+    await self.registration.showNotification(d.title || 'ClinicOS', { body: d.body || '', icon: 'assets/icons/dental-192.png', badge: 'assets/icons/dental-192.png', dir: 'rtl', lang: 'ar', tag: d.id || undefined, data: { link: d.link || '' } });
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'push' });
   })());
 });

@@ -1,3 +1,4 @@
+import { applySavedIcon, updateAppIcon } from './appicon.js';
 import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
@@ -59,6 +60,8 @@ const allowed = (r) => {
   return !r.perm || (Array.isArray(r.perm) ? r.perm.some(can) : can(r.perm));
 };
 
+applySavedIcon();
+
 export function go(path) { location.hash = '#/' + path; }
 
 async function loadContext() {
@@ -71,7 +74,8 @@ async function loadContext() {
     state.clinic.practices = await rpc('clinicos_my_practices', { p_clinic: state.clinic.clinic_id }).catch(() => false);
     const br = state.clinic.branches || [];
     state.branch = br.find((b) => b.id === savedB) || br.find((b) => b.status === 'active') || br[0] || null;
-    state.settings = (await q(sb.from('clinicos_clinic_settings').select('currency,timezone,phone_country_code').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
+    state.settings = (await q(sb.from('clinicos_clinic_settings').select('currency,timezone,phone_country_code,logo_data,display_name').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
+    updateAppIcon(state.clinic, state.settings.logo_data, state.settings.display_name).catch(() => {});
   }
 }
 
