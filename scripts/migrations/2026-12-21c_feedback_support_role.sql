@@ -1,0 +1,2 @@
+-- feedback inbox also for support_agent; validate status
+-- (same bodies as applied on prod; see 2026-12-21b for the rest)

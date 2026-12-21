@@ -26,6 +26,17 @@ export async function dashboardPage() {
   if (can('staff.manage')) tasks.push(sb.from('clinicos_join_requests').select('id', { count: 'exact', head: true }).eq('clinic_id', c).eq('status', 'pending').then((r) => { joins = r.count || 0; }));
   let transfers = 0;
   if (['owner', 'deputy_owner', 'medical_manager', 'manager'].includes(state.clinic.role)) tasks.push(sb.from('clinicos_doctor_transfers').select('id', { count: 'exact', head: true }).eq('clinic_id', c).eq('status', 'pending').then((r) => { transfers = r.count || 0; }).catch(() => {}));
+  let follow = 0, cashOpen = null;
+  if (can('appointments.write')) tasks.push(rpc('clinicos_followups_due', { p_branch: b }).then((r) => { follow = (r || []).length; }).catch(() => {}));
+  if (can('payments.record') || can('reports.financial')) {
+    const y = new Date(Date.now() - 864e5).toLocaleDateString('en-CA');
+    tasks.push(Promise.all([sb.from('clinicos_cash_closings').select('day,difference').eq('branch_id', b).order('day', { ascending: false }).limit(1),
+      rpc('clinicos_cash_day', { p_branch: b, p_day: y })]).then(([last, yd]) => {
+      const l = last.data?.[0];
+      if (!yd.closing && (+yd.cash_in || +yd.cash_expenses) ) cashOpen = 'خزنة امبارح ما اتقفلتش';
+      else if (l && +l.difference !== 0 && (Date.now() - new Date(l.day)) < 3 * 864e5) cashOpen = `آخر تقفيل خزنة (${l.day}) كان فيه فرق ${l.difference}`;
+    }).catch(() => {}));
+  }
   let myEmp = null;
   if (can('attendance.record') && (state.clinic.modules || []).includes('hr')) tasks.push(q(sb.from('clinicos_employees').select('id').eq('clinic_id', c).eq('user_id', state.user.id).eq('active', true)).then((r) => { myEmp = r[0] || null; }).catch(() => {}));
   let setup = null;
@@ -50,7 +61,9 @@ export async function dashboardPage() {
       h('button', { class: 'btn primary', onclick: () => run(() => punch('in', c, b), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
       h('button', { class: 'btn', onclick: () => run(() => punch('out', c, b), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
 
-  return h('div', {}, setup, transfers ? h('div', { class: 'alert' }, `🔁 فيه ${transfers} طلب تحويل مريض لطبيب تاني مستني موافقتك — افتح الجرس 🔔 أو ملف المريض ← «تحويل لطبيب»`) : null, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
+  return h('div', {}, setup, cashOpen ? h('div', { class: 'alert' }, '🔐 ' + cashOpen + ' — ', h('a', { href: '#/cash' }, 'افتح تقفيل الخزنة')) : null,
+    follow ? h('div', { class: 'alert', style: 'background:#fff7ed;color:#9a3412' }, `📞 فيه ${follow} مريض محتاج متابعة (استدعاء، خطة علاج ما بدأتش، أو جلسة باكدج) — `, h('a', { href: '#/followup' }, 'افتح المتابعة')) : null,
+    transfers ? h('div', { class: 'alert' }, `🔁 فيه ${transfers} طلب تحويل مريض لطبيب تاني مستني موافقتك — افتح الجرس 🔔 أو ملف المريض ← «تحويل لطبيب»`) : null, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
     can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),
       docChips,
       table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },

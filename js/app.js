@@ -1,3 +1,6 @@
+import { cashPage } from './pages/cash.js';
+import { followupPage } from './pages/followup.js';
+import { feedbackButton } from './feedback.js';
 import { applySavedIcon, updateAppIcon } from './appicon.js';
 import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
@@ -30,10 +33,12 @@ const ROUTES = [
   { path: 'appointments', t: 'المواعيد', icon: '📅', perm: 'appointments.read', mod: 'appointments', page: appointmentsPage },
   { path: 'patients', t: 'المرضى', icon: '🧑‍⚕️', perm: 'patients.read', mod: 'patients', page: patientsPage },
   { path: 'patient', hidden: true, perm: 'patients.read', page: patientPage },
+  { path: 'followup', t: 'متابعة المرضى', icon: '📞', perm: 'appointments.write', mod: 'appointments', page: followupPage },
   { path: 'my-earnings', t: 'حساباتي', icon: '💰', doctor: true, page: myEarningsPage },
   { path: 'lab', t: 'المعمل والأشعة', icon: '🧪', perm: 'lab.read', mod: 'lab', page: labPage },
   { sep: 'المالية' },
   { path: 'billing', t: 'الفواتير', icon: '🧾', perm: 'billing.read', mod: 'billing', page: billingPage },
+  { path: 'cash', t: 'تقفيل الخزنة', icon: '🔐', perm: ['payments.record', 'reports.financial'], mod: 'billing', page: cashPage },
   { path: 'invoice', hidden: true, perm: 'billing.read', page: invoicePage },
   { path: 'insurance', t: 'التعاقدات والمطالبات', icon: '🤝', perm: ['insurance.manage', 'claims.manage'], mod: 'insurance', page: insurancePage },
   { path: 'expenses', t: 'المصروفات', icon: '💸', perm: 'expenses.read', mod: 'expenses', page: expensesPage },
@@ -118,7 +123,7 @@ function layout(route, content) {
     announceBox, content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   sidebar.addEventListener('click', (e) => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
-  return h('div', { class: 'layout' }, sidebar, main);
+  return h('div', { class: 'layout' }, sidebar, main, feedbackButton());
 }
 
 export async function render() {

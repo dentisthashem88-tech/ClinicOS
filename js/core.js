@@ -30,6 +30,13 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'cash not permitted': 'ليس لديك صلاحية على الخزنة',
+  'day already closed': 'اليوم ده اتقفل قبل كده',
+  'later day closed': 'لازم تفتح الأيام اللي بعده الأول',
+  'invalid amount': 'المبلغ غير صحيح',
+  'invalid day': 'التاريخ غير صحيح',
+  'followups not permitted': 'ليس لديك صلاحية متابعة المرضى',
+  'too many messages': 'بعت ملاحظات كتير — جرّب بعد شوية',
   'booking_slug_check': 'اسم رابط الحجز لازم يكون حروف إنجليزي صغيرة وأرقام وشرطة (-) بس، من 3 لـ 40 حرف — مثال: dr-ahmed-dental',
   'booking_slug_key': 'اسم رابط الحجز ده مستخدم لعيادة تانية — اختار اسم تاني',
   'packages not permitted': 'ليس لديك صلاحية على الباكدجات',

@@ -16,6 +16,7 @@ const PAGES = [
   { k: 'products', t: 'البرامج', i: '🧩', f: productsPage },
   { k: 'plans', t: 'الباقات والأسعار', i: '💳', f: plansPage },
   { k: 'modules', t: 'الوحدات والصفحات', i: '🎛️', f: modulesPage, roles: ['super_admin'] },
+  { k: 'feedback', t: 'ملاحظات العيادات', i: '💬', f: feedbackPage },
   { k: 'announce', t: 'الإعلانات', i: '📣', f: announcePage, roles: ['super_admin', 'support_agent'] },
   { k: 'admins', t: 'مسؤولو المنصة', i: '🛡️', f: adminsPage, roles: ['super_admin', 'security_auditor'] },
   { k: 'events', t: 'سجل المنصة', i: '📜', f: eventsPage, roles: ['super_admin', 'security_auditor'] },
@@ -419,3 +420,29 @@ async function paymentsPage() {
 window.addEventListener('hashchange', render);
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { S.role = null; render(); } });
 render().catch((e) => toast(errText(e), true));
+
+/* ------------------------------------------------------------------ feedback from clinics */
+async function feedbackPage() {
+  const KIND = { idea: '💡 فكرة', bug: '🐞 مشكلة', question: '❓ سؤال' };
+  const ST = { new: ['جديدة', 'warn'], seen: ['اتشافت', 'info'], done: ['اتحلّت', 'ok'] };
+  let filter = 'new';
+  const wrap = h('div', {});
+  const draw = async () => {
+    const rows = await rpc('clinicos_platform_feedback', { p_status: filter || null });
+    const set = (r, st) => formModal('تحديث الملاحظة', [{ k: 'note', t: 'ردّك أو ملاحظتك (اختياري)', type: 'textarea', full: true, value: r.admin_note || '' }],
+      async (v) => { await rpc('clinicos_platform_set_feedback', { p_id: r.id, p_status: st, p_note: v.note || null }); toast('اتحدثت'); draw(); });
+    wrap.replaceChildren(
+      h('div', { class: 'tabs' }, ...[['new', 'الجديدة'], ['seen', 'اتشافت'], ['done', 'اتحلّت'], ['', 'الكل']].map(([k, t]) => h('button', { class: k === filter ? 'active' : '', onclick: () => { filter = k; draw(); } }, t))),
+      rows.length ? null : h('div', { class: 'card empty' }, 'مفيش ملاحظات هنا'),
+      ...rows.map((r) => h('div', { class: 'card', style: 'margin:0 0 8px' },
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('b', {}, KIND[r.kind] || r.kind), badge(...(ST[r.status] || [r.status, ''])), h('span', { class: 'spacer' }), h('span', { class: 'muted', style: 'font-size:12px' }, dt(r.created_at))),
+        h('p', { style: 'white-space:pre-wrap;margin:6px 0' }, r.message),
+        h('div', { class: 'muted', style: 'font-size:12px' }, `🏥 ${r.clinic_name || '—'} — 👤 ${r.user_name || ''} ${r.user_email || ''} — 📍 ${r.route || ''} — 📱 ${r.device || ''}`),
+        r.admin_note ? h('div', { style: 'font-size:13px;margin-top:4px' }, '📝 ' + r.admin_note) : null,
+        h('div', { class: 'row', style: 'gap:6px;margin-top:8px' },
+          r.status !== 'seen' ? h('button', { class: 'btn sm', onclick: () => set(r, 'seen') }, '👀 اتشافت') : null,
+          r.status !== 'done' ? h('button', { class: 'btn sm primary', onclick: () => set(r, 'done') }, '✅ اتحلّت') : null))));
+  };
+  await draw();
+  return wrap;
+}
