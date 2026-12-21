@@ -132,6 +132,13 @@ export async function appointmentsPage({ params }) {
       for (const s of NEXT[a.status] || []) actions.push({ t: st(s), cls: s === 'completed' ? 'primary' : '', fn: async (close) => {
         try { await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: s, p_starts_at: null, p_ends_at: null, p_doctor_id: null }); close(); toast('تم التحديث'); load(); } catch (e) { toast(errText(e), true); }
       } });
+      if (['completed', 'checked_in', 'in_progress'].includes(a.status) && a.patients?.phone) {
+        actions.push({ t: '⭐ اطلب تقييم', fn: async (close) => { try {
+          const tok = await rpc('clinicos_request_rating', { p_appointment: a.id }); const c = await clinicInfo(); close();
+          const url = new URL('rate.html?t=' + tok, location.href.replace(/#.*$/, '').replace(/\?.*$/, '')).href;
+          window.open(waLink(a.patients.phone, `أهلًا ${(a.patients.full_name || '').split(' ')[0]}، شكرًا لزيارتك ${c?.display_name || state.clinic.clinic_name}. رأيك يهمنا، قيّم زيارتك في ثانية من هنا: ${url}`), '_blank');
+        } catch (e) { toast(errText(e), true); } } });
+      }
       if (!['completed', 'cancelled', 'canceled'].includes(a.status)) {
         actions.push({ t: '✏️ تعديل الموعد', fn: async (close) => { close(); const docs = await doctors();
           const mins = Math.round((new Date(a.ends_at) - new Date(a.starts_at)) / 60000);

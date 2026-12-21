@@ -1,3 +1,4 @@
+import { installmentsTab } from './installments.js';
 import { packagesTab, aestheticTab, photosTab } from './derma.js';
 import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll } from '../core.js';
 import { setTitle, go } from '../app.js';
@@ -11,11 +12,11 @@ export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },
   { k: 'phone', t: 'رقم الموبايل', type: 'tel', value: p.phone, ph: '01xxxxxxxxx' },
   { k: 'phone_alt', t: 'رقم آخر', type: 'tel', value: p.phone_alt },
+  { k: 'referral_source', t: 'عرفنا عن طريق', type: 'select', options: ['', 'صديق / قريب', 'مريض سابق', 'فيسبوك', 'انستجرام', 'تيك توك', 'جوجل / خرائط جوجل', 'إعلان ممول', 'ترشيح طبيب', 'يافطة العيادة', 'تعاقد / نقابة', 'أخرى', ...(p.referral_source && !['صديق / قريب', 'مريض سابق', 'فيسبوك', 'انستجرام', 'تيك توك', 'جوجل / خرائط جوجل', 'إعلان ممول', 'ترشيح طبيب', 'يافطة العيادة', 'تعاقد / نقابة', 'أخرى'].includes(p.referral_source) ? [p.referral_source] : [])], value: p.referral_source },
   { k: 'gender', t: 'النوع', type: 'select', options: [['', '—'], ['male', 'ذكر'], ['female', 'أنثى']], value: p.gender },
   { k: 'date_of_birth', t: 'تاريخ الميلاد', type: 'date', value: p.date_of_birth },
   { k: 'national_id', t: 'الرقم القومي', value: p.national_id },
   { k: 'occupation', t: 'الوظيفة', value: p.occupation },
-  { k: 'referral_source', t: 'عرفنا عن طريق', type: 'select', options: ['', 'صديق', 'فيسبوك', 'انستجرام', 'جوجل', 'إعلان', 'مريض سابق', 'أخرى'], value: p.referral_source },
   { k: 'emergency_contact_name', t: 'اسم قريب للطوارئ', value: p.emergency_contact_name },
   { k: 'emergency_contact_phone', t: 'رقم الطوارئ', type: 'tel', value: p.emergency_contact_phone },
   { k: 'address', t: 'العنوان', full: true, value: p.address },
@@ -126,6 +127,7 @@ export async function patientPage({ id, params }) {
     ['charges', '💵 الخدمات والحساب', mod('billing') && (can('clinical.write') || can('billing.read')), chargesTab],
     ['appts', 'المواعيد', mod('appointments') && can('appointments.read'), apptsTab],
     ['bills', 'الفواتير', mod('billing') && can('billing.read'), billsTab],
+    ['inst', '💳 الأقساط', mod('billing') && can('billing.read'), installmentsTab],
     ['files', mod('dental_chart') ? 'الأشعة والملفات' : '📎 الملفات', mod('patients') && can('patients.read'), filesTab],
     ['coverage', 'التأمين والنقابة', mod('insurance') && (can('insurance.manage') || can('billing.read')), coverageTab],
     ['transfer', '🔁 تحويل لطبيب', mod('appointments') && (can('appointments.write') || can('clinical.write')), transferTab],

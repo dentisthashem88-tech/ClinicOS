@@ -4,6 +4,7 @@ export async function reportsPage() {
   const c = state.clinic.clinic_id;
   let period = 'monthly', anchor = today(), branch = state.branch.id;
   const body = h('div', {});
+  const extra = h('div', {});
   const load = async () => {
     const [fin, pay] = await Promise.all([rpc('clinicos_financial_report', { p_clinic: c, p_period: period, p_anchor: anchor, p_branch: branch || null }),
       can('payroll.manage') ? rpc('clinicos_payroll_expense_report', { p_clinic: c, p_period: period, p_anchor: anchor }).catch(() => []) : []]);
@@ -14,7 +15,7 @@ export async function reportsPage() {
     // revenue by doctor and by service, from issued invoices in the period
     const end1 = f.period_end ? new Date(new Date(f.period_end).getTime() + 864e5).toISOString().slice(0, 10) : null;
     const lines = f.period_start ? await fetchAll(() => {
-      let qq = sb.from('clinicos_invoice_items').select('quantity,unit_price,discount_amount,performed_by,service_id,description,branch_id, clinicos_invoices!inner(status,issued_at)')
+      let qq = sb.from('clinicos_invoice_items').select('id,quantity,unit_price,discount_amount,performed_by,service_id,description,branch_id, clinicos_invoices!inner(status,issued_at,patient_id)')
         .eq('clinic_id', c).gte('clinicos_invoices.issued_at', f.period_start).lt('clinicos_invoices.issued_at', end1).not('clinicos_invoices.status', 'in', '(draft,void)');
       return branch ? qq.eq('branch_id', branch) : qq;
     }).catch(() => []) : [];
@@ -71,11 +72,72 @@ export async function reportsPage() {
       h('div', { class: 'grid g2' },
         h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ الإيراد حسب الطبيب'), table(gcols, byDoc, 'مفيش فواتير صادرة في الفترة دي')),
         h('div', { class: 'card' }, h('h2', {}, '🦷 الإيراد حسب الخدمة'), table(gcols, bySvc, 'مفيش فواتير صادرة في الفترة دي'))),
-      h('p', { class: 'muted' }, 'الإيراد هنا من بنود الفواتير الصادرة في الفترة (بعد الخصم)، والمحصّل فعلًا في الأرقام اللي فوق.'));
+      h('p', { class: 'muted' }, 'الإيراد هنا من بنود الفواتير الصادرة في الفترة (بعد الخصم)، والمحصّل فعلًا في الأرقام اللي فوق.'), extra);
+    extra.replaceChildren(h('div', { class: 'muted', style: 'padding:8px' }, 'جاري حساب الربحية ومصادر المرضى…'));
+    insights({ c, branch, f, end1, lines, svcs, nameOf }).then((x) => extra.replaceChildren(...x)).catch((e) => extra.replaceChildren(h('div', { class: 'muted' }, String(e.message || e))));
   };
   const pSel = h('select', { style: 'width:auto', onchange: (e) => { period = e.target.value; load(); } }, [['daily', 'يومي'], ['weekly', 'أسبوعي'], ['monthly', 'شهري'], ['quarterly', 'ربع سنوي'], ['yearly', 'سنوي']].map(([v, l]) => h('option', { value: v, selected: v === period }, l)));
   const aI = h('input', { type: 'date', value: anchor, style: 'width:auto', onchange: (e) => { anchor = e.target.value; load(); } });
   const bSel = h('select', { style: 'width:auto', onchange: (e) => { branch = e.target.value; load(); } }, h('option', { value: '' }, 'كل الفروع'), state.clinic.branches.map((b) => h('option', { value: b.id, selected: b.id === branch }, b.name)));
   await load();
   return h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row' }, pSel, aI, bSel)), body);
+}
+
+/* profitability (revenue − materials − doctor share), new patients by source, patient ratings */
+async function insights({ c, branch, f, end1, lines, svcs, nameOf }) {
+  const out = [];
+  if (!f.period_start) return out;
+  const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+  // materials cost per service (from the pricing recipe) and the doctor share recorded per invoice line
+  const bsp = await fetchAll(() => { const qq = sb.from('clinicos_branch_service_prices').select('service_id,branch_id,material_cost').eq('clinic_id', c); return branch ? qq.eq('branch_id', branch) : qq; }).catch(() => []);
+  const mat = (l) => { const r = bsp.find((x) => x.service_id === l.service_id && x.branch_id === l.branch_id) || bsp.find((x) => x.service_id === l.service_id); return +(r?.material_cost || 0) * +l.quantity; };
+  const earn = new Map();
+  for (const ids of chunk(lines.map((l) => l.id), 150)) {
+    const rows = await sb.from('clinicos_doctor_earnings').select('invoice_item_id,amount').in('invoice_item_id', ids).then((r) => r.data || []).catch(() => []);
+    rows.forEach((r) => earn.set(r.invoice_item_id, (earn.get(r.invoice_item_id) || 0) + +r.amount));
+  }
+  const prof = (key, label) => {
+    const m = new Map();
+    for (const l of lines) {
+      const k = key(l); const r = m.get(k) || { name: label(l), revenue: 0, materials: 0, doctor: 0 };
+      r.revenue += l.quantity * l.unit_price; r.materials += mat(l); r.doctor += earn.get(l.id) || 0; m.set(k, r);
+    }
+    return [...m.values()].map((r) => ({ ...r, net: r.revenue - r.materials - r.doctor })).sort((a, b) => b.net - a.net);
+  };
+  const pcols = [{ t: 'الاسم', k: 'name' }, { t: 'الإيراد', f: (r) => money(r.revenue) }, { t: 'الخامات', f: (r) => money(r.materials) }, { t: 'نسبة الطبيب', f: (r) => money(r.doctor) },
+    { t: 'الصافي', f: (r) => h('b', { style: `color:${r.net < 0 ? '#b91c1c' : '#15803d'}` }, money(r.net)) },
+    { t: 'هامش', f: (r) => r.revenue ? Math.round(r.net / r.revenue * 100) + '%' : '—' }];
+  const bySvc = prof((l) => l.service_id || l.description, (l) => (svcs.find((s) => s.id === l.service_id)?.name) || l.description);
+  const byDoc = prof((l) => l.performed_by || '-', (l) => nameOf(l.performed_by));
+  const losing = bySvc.filter((r) => r.net < 0);
+  out.push(h('div', { class: 'card' }, h('h2', {}, '💹 ربحية الخدمات'),
+    losing.length ? h('div', { class: 'alert' }, '⚠️ خدمات بتخسّر في الفترة دي: ' + losing.map((r) => r.name).join('، ') + ' — راجع أسعارها من «التسعير».') : null,
+    table(pcols, bySvc, 'مفيش فواتير في الفترة دي'),
+    h('p', { class: 'muted', style: 'margin:6px 0 0;font-size:12px' }, 'الخامات من تكلفة الخدمة في «التسعير»، ونسبة الطبيب من حسابات الأطباء المسجلة. الخدمة اللي مالهاش خامات متسجلة بتظهر بخامات صفر.')),
+  h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ ربحية الأطباء'), table(pcols, byDoc, 'مفيش فواتير في الفترة دي')));
+
+  // new patients by source
+  const newPts = await fetchAll(() => { const qq = sb.from('patients').select('id,referral_source,created_at').eq('clinic_id', c)
+    .gte('created_at', new Date(f.period_start + 'T00:00:00').toISOString()).lt('created_at', new Date(end1 + 'T00:00:00').toISOString()); return branch ? qq.eq('branch_id', branch) : qq; }).catch(() => []);
+  const rev = new Map(); lines.forEach((l) => { const pid = l.clinicos_invoices?.patient_id; if (pid) rev.set(pid, (rev.get(pid) || 0) + l.quantity * l.unit_price); });
+  const src = new Map();
+  newPts.forEach((p) => { const k = p.referral_source || 'مش متسجل'; const r = src.get(k) || { name: k, count: 0, revenue: 0 }; r.count++; r.revenue += rev.get(p.id) || 0; src.set(k, r); });
+  const srcRows = [...src.values()].sort((a, b) => b.count - a.count);
+  out.push(h('div', { class: 'card' }, h('h2', {}, '📣 المرضى الجداد جم منين؟'),
+    table([{ t: 'المصدر', k: 'name' }, { t: 'مرضى جداد', k: 'count' }, { t: 'النسبة', f: (r) => newPts.length ? Math.round(r.count / newPts.length * 100) + '%' : '—' }, { t: 'دخلهم في الفترة', f: (r) => money(r.revenue) }],
+      srcRows, 'مفيش مرضى جداد في الفترة دي'),
+    h('p', { class: 'muted', style: 'margin:6px 0 0;font-size:12px' }, 'المصدر من خانة «عرفنا عن طريق» في ملف المريض — خلّي الاستقبال يملاها لكل مريض جديد عشان تعرف الإعلانات بتجيب نتيجة ولا لأ.')));
+
+  // ratings
+  const rt = await fetchAll(() => { const qq = sb.from('clinicos_visit_ratings').select('score,comment,doctor_id,rated_at').eq('clinic_id', c).not('score', 'is', null)
+    .gte('rated_at', new Date(f.period_start + 'T00:00:00').toISOString()).lt('rated_at', new Date(end1 + 'T00:00:00').toISOString()); return branch ? qq.eq('branch_id', branch) : qq; }).catch(() => []);
+  if (rt.length) {
+    const avg = (a) => (a.reduce((s, r) => s + r.score, 0) / a.length).toFixed(1);
+    const dm = new Map(); rt.forEach((r) => { const k = r.doctor_id || '-'; dm.set(k, [...(dm.get(k) || []), r]); });
+    const comments = rt.filter((r) => r.comment).sort((a, b) => b.rated_at.localeCompare(a.rated_at)).slice(0, 6);
+    out.push(h('div', { class: 'card' }, h('h2', {}, `⭐ رضا المرضى — ${avg(rt)} من 5 (${rt.length} تقييم)`),
+      table([{ t: 'الطبيب', f: ([k]) => nameOf(k === '-' ? null : k) }, { t: 'المتوسط', f: ([, a]) => '⭐ ' + avg(a) }, { t: 'عدد التقييمات', f: ([, a]) => a.length }], [...dm.entries()]),
+      comments.length ? h('div', { style: 'margin-top:8px' }, h('b', {}, 'آخر التعليقات'), ...comments.map((r) => h('div', { style: 'font-size:13px;border-top:1px solid #eef1f4;padding:6px 0' }, '⭐'.repeat(r.score) + ' — ' + r.comment))) : null));
+  } else out.push(h('div', { class: 'card muted' }, '⭐ لسه مفيش تقييمات في الفترة دي — من تفاصيل الموعد دوس «⭐ اطلب تقييم» بعد ما المريض يخلص.'));
+  return out;
 }

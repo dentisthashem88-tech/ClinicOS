@@ -1,8 +1,9 @@
 /* Patient follow-up: recall after a service, treatment plans not started, package sessions due. */
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, waLink, services } from '../core.js';
 import { bookAppointment } from './appointments.js';
+import { payInstallment } from './installments.js';
 
-const KIND = { recall: ['📣', 'ميعاد متابعة / استدعاء'], plan: ['🦷', 'خطط علاج ما بدأتش'], package: ['🎟️', 'جلسات باكدج متأخرة'] };
+const KIND = { recall: ['📣', 'ميعاد متابعة / استدعاء'], plan: ['🦷', 'خطط علاج ما بدأتش'], package: ['🎟️', 'جلسات باكدج متأخرة'], installment: ['💳', 'أقساط مستحقة'] };
 const OUT = { called: '📞 اتكلمنا', no_answer: '📵 ما ردش', booked: '✅ حجز', declined: '❌ مش عايز', later: '⏰ يتكلم بعدين', whatsapp: '💬 اتبعتله واتساب' };
 const daysAgo = (x) => Math.max(0, Math.round((Date.now() - new Date(x)) / 864e5));
 
@@ -26,6 +27,7 @@ async function duePane(redraw) {
     const first = (r.patient_name || '').split(' ')[0];
     if (r.message) return r.message.replace(/\{name\}/g, first).replace(/\{clinic\}/g, clinicName);
     if (r.kind === 'plan') return `أهلًا ${first}، معاك ${clinicName}. حبينا نطمن عليك ونحجزلك ميعاد تبدأ فيه خطة العلاج اللي اتفقنا عليها. يناسبك يوم إيه؟`;
+    if (r.kind === 'installment') return `أهلًا ${first}، معاك ${clinicName}. حبينا نفكّرك بميعاد ${r.title.split(' — ')[1] || 'القسط'} بمبلغ ${money(r.amount)}. شكرًا ليك.`;
     if (r.kind === 'package') return `أهلًا ${first}، معاك ${clinicName}. ميعاد جلستك الجاية من الباكدج جه، تحب نحجزلك يوم إيه؟`;
     return `أهلًا ${first}، معاك ${clinicName}. ميعاد المتابعة بتاعك جه، تحب نحجزلك يوم إيه؟`;
   };
@@ -40,11 +42,12 @@ async function duePane(redraw) {
       h('a', { href: '#/patient/' + r.patient_id, style: 'font-weight:700' }, r.patient_name), h('span', { class: 'muted', style: 'font-size:13px' }, r.phone || 'مفيش موبايل'),
       h('span', { class: 'spacer' }), r.amount ? badge(money(r.amount), 'info') : null),
     h('div', { style: 'font-size:14px;margin:4px 0' }, r.title),
-    h('div', { class: 'muted', style: 'font-size:12px' }, 'متأخر ' + daysAgo(r.due_on) + ' يوم' + (r.last_outcome ? ` — آخر محاولة: ${OUT[r.last_outcome] || r.last_outcome} ${dt(r.last_at)}${r.last_note ? ' (' + r.last_note + ')' : ''}` : '')),
+    h('div', { class: 'muted', style: 'font-size:12px' }, (r.kind === 'installment' ? 'مستحق' : 'متأخر ' + daysAgo(r.due_on) + ' يوم') + (r.last_outcome ? ` — آخر محاولة: ${OUT[r.last_outcome] || r.last_outcome} ${dt(r.last_at)}${r.last_note ? ' (' + r.last_note + ')' : ''}` : '')),
     h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:8px' },
       r.phone ? h('a', { class: 'btn sm primary', target: '_blank', href: waLink(r.phone, msgFor(r)), onclick: () => log(r, 'whatsapp').catch(() => {}) }, '💬 واتساب') : null,
       r.phone ? h('a', { class: 'btn sm', href: 'tel:' + r.phone }, '📞 اتصال') : null,
-      can('appointments.write') ? h('button', { class: 'btn sm', onclick: () => bookAppointment({ id: r.patient_id, full_name: r.patient_name, phone: r.phone }, async () => { await log(r, 'booked', 'اتحجز من شاشة المتابعة').catch(() => {}); redraw(); }) }, '📅 احجز') : null,
+      r.kind === 'installment' && can('payments.record') ? h('button', { class: 'btn sm', onclick: () => payInstallment({ id: r.ref_id, amount: r.amount, seq: /المقدم/.test(r.title) ? 0 : 1 }, redraw) }, '💵 تحصيل') : null,
+      r.kind !== 'installment' && can('appointments.write') ? h('button', { class: 'btn sm', onclick: () => bookAppointment({ id: r.patient_id, full_name: r.patient_name, phone: r.phone }, async () => { await log(r, 'booked', 'اتحجز من شاشة المتابعة').catch(() => {}); redraw(); }) }, '📅 احجز') : null,
       h('button', { class: 'btn sm', onclick: () => result(r) }, '✍️ النتيجة')));
   const groups = Object.keys(KIND).map((k) => [k, rows.filter((r) => r.kind === k)]).filter(([, l]) => l.length);
   const planValue = rows.filter((r) => r.kind === 'plan').reduce((s, r) => s + +(r.amount || 0), 0);
@@ -52,6 +55,7 @@ async function duePane(redraw) {
     h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0' },
       h('div', { class: 'card', style: 'margin:0;padding:10px' }, h('div', { style: 'font-size:20px;font-weight:700' }, rows.length), h('div', { class: 'muted', style: 'font-size:12px' }, 'مريض محتاج متابعة')),
       h('div', { class: 'card', style: 'margin:0;padding:10px' }, h('div', { style: 'font-size:20px;font-weight:700;color:#b45309' }, money(planValue)), h('div', { class: 'muted', style: 'font-size:12px' }, 'قيمة خطط علاج ما بدأتش'))),
+    rows.some((r) => r.kind === 'installment') ? h('div', { class: 'muted', style: 'font-size:13px' }, '💳 أقساط مستحقة: ' + money(rows.filter((r) => r.kind === 'installment').reduce((s, r) => s + +r.amount, 0))) : null,
     h('p', { class: 'muted', style: 'font-size:13px' }, 'ابعت واتساب أو اتصل، وسجّل النتيجة. اللي يحجز أو يرفض بيتشال من القايمة، و«ما ردش» بيرجع بعد يومين.'),
     rows.length ? null : h('div', { class: 'card empty' }, '🎉 مفيش حد محتاج متابعة دلوقتي'),
     ...groups.map(([k, list]) => h('div', {}, h('h3', { style: 'margin:14px 0 8px' }, `${KIND[k][0]} ${KIND[k][1]} (${list.length})`), ...list.map(card))));

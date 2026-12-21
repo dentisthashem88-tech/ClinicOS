@@ -30,6 +30,12 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'installments not permitted': 'ليس لديك صلاحية على الأقساط',
+  'invalid installment plan': 'بيانات خطة التقسيط مش مظبوطة (المقدم لازم يكون أقل من الكلي)',
+  'installment already paid': 'القسط ده اتدفع قبل كده',
+  'plan not active': 'الخطة دي مش شغالة',
+  'amount exceeds balance': 'مبلغ القسط أكبر من المتبقي على المريض — راجع فواتيره',
+  'invalid rating': 'التقييم غير صحيح',
   'cash not permitted': 'ليس لديك صلاحية على الخزنة',
   'day already closed': 'اليوم ده اتقفل قبل كده',
   'later day closed': 'لازم تفتح الأيام اللي بعده الأول',

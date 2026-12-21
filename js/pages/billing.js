@@ -28,7 +28,11 @@ async function receivablesView() {
   const wa = (r) => waLink(r.phone, `مرحبًا ${r.full_name}، نود تذكيركم بوجود رصيد مستحق قدره ${money(r.balance)} لدى ${state.clinic.clinic_name}. شكرًا لكم.`);
   const cols = [{ t: 'المريض', k: 'full_name' }, { t: 'رقم الملف', k: 'file_number' }, { t: 'الموبايل', k: 'phone' }, { t: 'عدد الفواتير', k: 'invoices' },
     { t: 'الإجمالي', k: 'total' }, { t: 'المدفوع', k: 'paid' }, { t: 'المتبقي', k: 'balance' }, { t: 'أقدم فاتورة (يوم)', f: (r) => days(r.oldest_issue) }];
-  return h('div', {},
+  const B = [['أقل من 30 يوم', 0, 30, '#15803d'], ['30 – 60 يوم', 31, 60, '#b45309'], ['60 – 90 يوم', 61, 90, '#c2410c'], ['أكتر من 90 يوم', 91, 1e9, '#b91c1c']]
+    .map(([l, a, b, c]) => { const list = rows.filter((r) => { const n = days(r.oldest_issue); return n >= a && n <= b; }); return { l, c, n: list.length, v: list.reduce((s, r) => s + +r.balance, 0) }; });
+  const aging = h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px' }, ...B.map((x) => h('div', { class: 'card', style: `margin:0;padding:10px;border-inline-start:5px solid ${x.c};border-radius:0 12px 12px 0` },
+    h('div', { style: `font-size:17px;font-weight:700;color:${x.c}` }, money(x.v)), h('div', { class: 'muted', style: 'font-size:12px' }, `${x.l} — ${x.n} مريض`))));
+  return h('div', {}, aging,
     h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'card stat', style: 'margin:0' }, h('div', { class: 'v', style: 'color:#c2410c' }, money(total)), h('div', { class: 'l' }, `إجمالي المتأخرات (${rows.length} مريض)`)),
       h('span', { class: 'spacer' }), exportBtn('تصدير المتأخرات', () => exportCSV('متأخرات_المرضى', cols, rows))),
     table([{ t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id + '?tab=bills' }, r.full_name) }, { t: 'الموبايل', f: (r) => r.phone || '—' }, { t: 'فواتير', k: 'invoices' },

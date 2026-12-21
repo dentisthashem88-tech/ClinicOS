@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>قيّم زيارتك</title>
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="icon" href="assets/icons/dental-192.png" type="image/png" />
+  <link rel="stylesheet" href="assets/style.css" />
+  <style>
+    body{background:linear-gradient(180deg,#e6f6f4 0,#f4f6f8 320px)}
+    .wrap{max-width:480px;margin:0 auto;padding:22px;text-align:center}
+    .wrap img{max-height:80px;max-width:200px}
+    .stars{display:flex;justify-content:center;gap:6px;margin:18px 0;direction:ltr}
+    .stars button{font-size:40px;background:none;border:0;cursor:pointer;filter:grayscale(1);opacity:.45;transition:.15s}
+    .stars button.on{filter:none;opacity:1;transform:scale(1.08)}
+    textarea{width:100%;min-height:90px;border:1px solid #d6dde3;border-radius:12px;padding:10px;font:inherit}
+    .big{font-size:56px}
+  </style>
+</head>
+<body>
+  <div class="wrap card" id="app" style="margin-top:24px">جارِ التحميل…</div>
+  <script src="js/vendor/supabase.js"></script>
+  <script type="module">
+    import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+    const app = document.getElementById('app');
+    const tok = new URLSearchParams(location.search).get('t') || '';
+    const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => k.startsWith('on') ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v)); kids.flat().forEach((k) => k != null && e.append(k)); return e; };
+    const thanks = (msg) => app.replaceChildren(el('div', { class: 'big' }, '🙏'), el('h2', {}, 'شكرًا ليك'), el('p', { class: 'muted' }, msg));
+    (async () => {
+      const { data, error } = await sb.rpc('clinicos_public_rating', { p_token: tok });
+      if (error || !data) return app.replaceChildren(el('h2', {}, 'اللينك ده مش صالح'), el('p', { class: 'muted' }, 'ممكن يكون قديم أو اتكتب غلط.'));
+      if (data.done) return thanks('إنت قيّمت الزيارة دي قبل كده.');
+      let score = 0;
+      const stars = el('div', { class: 'stars' });
+      const draw = () => stars.replaceChildren(...[1, 2, 3, 4, 5].map((n) => el('button', { class: n <= score ? 'on' : '', 'aria-label': n + ' نجوم', onclick: () => { score = n; draw(); } }, '⭐')));
+      draw();
+      const note = el('textarea', { placeholder: 'عايز تقول حاجة؟ (اختياري)', maxlength: '1000' });
+      const err = el('div', { style: 'color:#b91c1c;font-size:13px;min-height:18px' });
+      const send = el('button', { class: 'btn primary', style: 'width:100%;justify-content:center;margin-top:10px', onclick: async () => {
+        if (!score) { err.textContent = 'اختار عدد النجوم الأول'; return; }
+        send.disabled = true;
+        const r = await sb.rpc('clinicos_public_submit_rating', { p_token: tok, p_score: score, p_comment: note.value || null });
+        if (r.error) { err.textContent = 'حصلت مشكلة، جرّب تاني'; send.disabled = false; return; }
+        thanks(score >= 4 ? 'سعداء إن الزيارة عجبتك، ونتمنالك دوام الصحة.' : 'رأيك وصل لإدارة العيادة وهنهتم بيه.');
+      } }, 'إرسال التقييم');
+      app.replaceChildren(...[data.logo ? el('img', { src: data.logo, alt: '' }) : null].filter(Boolean), el('h2', { style: 'margin:8px 0 2px' }, data.clinic),
+        el('p', {}, `أهلًا ${data.patient || ''}، إيه رأيك في زيارتك${data.doctor ? ' مع ' + (/^د[\.ك]/.test(data.doctor.trim()) ? '' : 'د. ') + data.doctor : ''}؟`), stars, note, err, send);
+    })();
+  </script>
+</body>
+</html>
