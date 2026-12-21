@@ -171,8 +171,8 @@ export async function appointmentsPage({ params }) {
     if (!reqs.length) return reqBox.replaceChildren();
     reqBox.replaceChildren(h('div', { class: 'card', style: 'border-inline-start:5px solid #14b8a6' }, h('h2', {}, `🌐 طلبات حجز أونلاين جديدة (${reqs.length})`),
       table([{ t: 'رقم', k: 'ref_no' }, { t: 'الاسم', k: 'full_name' }, { t: 'الموبايل', f: (r) => h('a', { href: 'tel:' + r.phone }, r.phone) }, { t: 'الموعد المطلوب', f: (r) => dt(r.requested_start) },
-        { t: 'الطبيب', f: (r) => r.doctor_id ? (docs.find((x) => x.doctor_id === r.doctor_id)?.label || 'طبيب') : '—' },
-        { t: 'الخدمة', f: (r) => r.clinicos_services?.name || '—' }, { t: 'ملاحظات', f: (r) => r.notes || '' },
+        { t: 'الطبيب', f: (r) => r.doctor_id ? (docs.find((x) => x.doctor_id === r.doctor_id)?.label || 'طبيب') : 'أي طبيب متاح' },
+        { t: 'الخدمة', f: (r) => r.clinicos_services?.name || 'كشف' }, { t: 'ملاحظات', f: (r) => r.notes || '' },
         { t: '', f: (r) => can('appointments.write') ? h('div', { class: 'row' },
           h('button', { class: 'btn sm primary', onclick: () => formModal('تأكيد حجز ' + r.full_name, [
             { k: 's', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(new Date(r.requested_start)) },
