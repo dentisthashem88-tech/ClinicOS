@@ -43,6 +43,7 @@ export async function cashPage() {
       h('div', { class: 'card' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('b', {}, 'اليوم:'), dateInp, h('span', { class: 'spacer' }),
         cl ? badge('اتقفلت ✅', 'ok') : badge('لسه ما اتقفلتش', 'warn')),
         h('p', { class: 'muted', style: 'margin:8px 0 0;font-size:13px' }, 'آخر اليوم عدّ الكاش اللي في الدرج واكتبه هنا. البرنامج بيقارنه باللي المفروض يكون موجود، وأي فرق بيتسجل باسم اللي قفل.')),
+      +s.unclosed_days > 0 ? h('div', { class: 'alert', style: 'background:#fff7ed;color:#9a3412' }, `⚠️ فيه ${s.unclosed_days} يوم قبل النهارده ما اتقفلوش — الكاش بتاعهم محسوب في رصيد أول اليوم. الأحسن تقفلهم بالترتيب.`) : null,
       h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px' }, stat('رصيد أول اليوم', money(s.opening)), stat('كاش دخل', money(s.cash_in), '#15803d'),
         stat('مرتجعات كاش', money(s.cash_refunds)), stat('مصروفات كاش', money(s.cash_expenses))),
       h('div', { class: 'card', style: 'text-align:center' }, h('div', { class: 'muted' }, 'المفروض يكون في الدرج'), h('div', { style: 'font-size:28px;font-weight:700' }, money(s.expected)),
