@@ -335,8 +335,11 @@ export async function printDoc(title, bodyHtml) {
 export async function ensureLegal(app) {
   if (state.legalOk) return;
   let accepted;
-  try { accepted = await rpc('clinicos_has_accepted_legal'); }
+  const okKey = 'legal_ok:' + (state.user?.id || '');
+  try { accepted = await rpc('clinicos_has_accepted_legal'); if (accepted) localStorage.setItem(okKey, '1'); }
   catch (e) {
+    // no internet: someone who already accepted on this device keeps working from the saved data
+    if (localStorage.getItem(okKey) && (!navigator.onLine || e instanceof TypeError || /fetch|network/i.test(String(e?.message)))) { state.legalOk = true; state.offline = true; return; }
     app.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'box' }, h('h1', {}, '⚠️ تعذر الاتصال'), h('p', {}, 'مش قادرين نوصل للسيرفر دلوقتي. اتأكد من الإنترنت وجرّب تاني.'),
       h('button', { class: 'btn primary', style: 'width:100%;justify-content:center', onclick: () => location.reload() }, 'إعادة المحاولة'))));
     throw e;

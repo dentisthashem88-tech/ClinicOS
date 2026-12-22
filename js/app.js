@@ -3,6 +3,7 @@ import { receptionPage } from './pages/reception.js';
 import { followupPage } from './pages/followup.js';
 import { feedbackButton } from './feedback.js';
 import { applySavedIcon, updateAppIcon } from './appicon.js';
+import { offlineBar, flush, isNetErr, setOffline, offline } from './offline.js';
 import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
@@ -72,17 +73,34 @@ applySavedIcon();
 export function go(path) { location.hash = '#/' + path; }
 
 async function loadContext() {
-  const [ctx, pr] = await Promise.all([rpc('clinicos_my_context'), rpc('clinicos_my_platform_role').catch(() => null)]);
+  let snap = null;
+  const [ctx, pr] = await Promise.all([rpc('clinicos_my_context'), rpc('clinicos_my_platform_role').catch(() => null)]).catch((e) => {
+    // no internet: start from the last context saved on this device
+    try { snap = JSON.parse(localStorage.getItem('clinicos_ctx:' + state.user.id) || 'null'); } catch { snap = null; }
+    if (!snap || !isNetErr(e)) throw e;
+    setOffline(true);
+    return [snap.ctx, snap.pr];
+  });
   state.contexts = ctx || [];
   state.platformRole = pr || null;
   const savedC = localStorage.getItem('clinic'), savedB = localStorage.getItem('branch');
   state.clinic = state.contexts.find((c) => c.clinic_id === savedC) || state.contexts[0] || null;
   if (state.clinic) {
-    state.clinic.practices = await rpc('clinicos_my_practices', { p_clinic: state.clinic.clinic_id }).catch(() => false);
+    state.clinic.practices = snap ? !!snap.practices?.[state.clinic.clinic_id] : await rpc('clinicos_my_practices', { p_clinic: state.clinic.clinic_id }).catch(() => false);
     const br = state.clinic.branches || [];
     state.branch = br.find((b) => b.id === savedB) || br.find((b) => b.status === 'active') || br[0] || null;
-    state.settings = (await q(sb.from('clinicos_clinic_settings').select('currency,timezone,phone_country_code,logo_data,display_name').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
+    state.settings = snap ? (snap.settings?.[state.clinic.clinic_id] || {}) : (await q(sb.from('clinicos_clinic_settings').select('currency,timezone,phone_country_code,logo_data,display_name').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
     updateAppIcon(state.clinic, state.settings.logo_data, state.settings.display_name).catch(() => {});
+  }
+  if (!snap) {
+    try {
+      const old = JSON.parse(localStorage.getItem('clinicos_ctx:' + state.user.id) || '{}');
+      const cid = state.clinic?.clinic_id;
+      const { logo_data, ...light } = state.settings || {};
+      localStorage.setItem('clinicos_ctx:' + state.user.id, JSON.stringify({ ctx, pr, practices: { ...(old.practices || {}), ...(cid ? { [cid]: state.clinic.practices } : {}) },
+        settings: { ...(old.settings || {}), ...(cid ? { [cid]: light } : {}) } }));
+    } catch { /* storage full */ }
+    flush({ quiet: true }).catch(() => {});
   }
 }
 
@@ -122,7 +140,7 @@ function layout(route, content) {
     !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
     (() => { const left = Math.ceil((new Date(state.clinic.subscription?.expires_at) - Date.now()) / 864e5);
       return writable() && left <= 7 && ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'alert' }, `⏰ اشتراكك ينتهي خلال ${left} يوم (${d(state.clinic.subscription.expires_at)}) — `, h('a', { href: '#/subscription' }, 'جدّد الآن')) : null; })(),
-    announceBox, content);
+    offlineBar(), announceBox, content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   sidebar.addEventListener('click', (e) => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
   return h('div', { class: 'layout' }, sidebar, main, feedbackButton());
@@ -131,8 +149,12 @@ function layout(route, content) {
 export async function render() {
   const app = document.getElementById('app');
   const mr = document.getElementById('modal-root'); if (mr) mr.innerHTML = ''; // a page change closes any open window
-  const { data: { session } } = await sb.auth.getSession();
+  const { data: { session } } = await sb.auth.getSession().catch(() => ({ data: {} }));
   state.user = session?.user || null;
+  if (!state.user && !navigator.onLine) {
+    // offline with an expired token: keep the signed-in user; the token is refreshed when the internet is back
+    try { for (const k of Object.keys(localStorage)) if (/^sb-.*-auth-token$/.test(k)) { const v = JSON.parse(localStorage.getItem(k)); state.user = v?.user || v?.currentSession?.user || null; if (state.user) { state.offline = true; break; } } } catch { /* ignore */ }
+  }
   const [path, query] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?');
   const params = Object.fromEntries(new URLSearchParams(query || ''));
   const [base, id] = path.split('/');
@@ -145,7 +167,7 @@ export async function render() {
   if (!state.clinic) { app.replaceChildren(onboardingPage(loadContext, render)); return; }
   if (!state.branch) { app.replaceChildren(h('div', { class: 'splash' }, 'لا توجد فروع متاحة لحسابك. تواصل مع مالك العيادة.')); return; }
 
-  loadAnnouncements();
+  if (!offline()) loadAnnouncements();
   const route = ROUTES.find((r) => r.path === base) || ROUTES.find((r) => r.path === 'dashboard');
   const holder = h('div', {}, h('div', { class: 'empty' }, 'جارِ التحميل…'));
   app.replaceChildren(layout(route, holder));
