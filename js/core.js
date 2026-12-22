@@ -30,6 +30,11 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'bonus already applied': 'المكافأة دي اتضافت قبل كده',
+  'no bonus set': 'الهدف ده مالوش مكافأة',
+  'target not reached': 'الهدف لسه ما اتحققش',
+  'payroll run not created': 'اعمل كشف مرتبات الشهر ده الأول من «المرتبات»، وبعدين ضيف المكافأة',
+  'payslip not found': 'الموظف مش موجود في كشف مرتبات الشهر',
   'installments not permitted': 'ليس لديك صلاحية على الأقساط',
   'invalid installment plan': 'بيانات خطة التقسيط مش مظبوطة (المقدم لازم يكون أقل من الكلي)',
   'installment already paid': 'القسط ده اتدفع قبل كده',

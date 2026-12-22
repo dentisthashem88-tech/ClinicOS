@@ -22,10 +22,14 @@ export function empExtraFields(e = {}) {
     { full: true, node: h('div', {}, h('div', { style: 'font-size:13px;margin-bottom:4px' }, 'أيام الشغل (للأطباء اللي مش موجودين كل يوم — سيبها فاضية = أيام العيادة كلها)'),
       h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, ...DAYS.map(([v, l]) => h('label', { class: 'row', style: 'gap:3px' },
         h('input', { type: 'checkbox', name: 'wd_' + v, checked: days.includes(v), style: 'width:auto' }), l)))) },
+    { k: 'annual_leave_days', t: 'رصيد الإجازة الاعتيادية في السنة', type: 'number', min: 0, max: 60, value: e.annual_leave_days ?? 21 },
+    { k: 'casual_leave_days', t: 'رصيد الإجازة العارضة في السنة', type: 'number', min: 0, max: 30, value: e.casual_leave_days ?? 6 },
   ];
 }
 export const empExtraValues = (v) => ({ staff_type: v.staff_type || 'staff', pay_type: v.pay_type || 'salary',
-  work_days: (() => { const a = DAYS.map(([x]) => x).filter((x) => v['wd_' + x]); return a.length ? a : null; })() });
+  work_days: (() => { const a = DAYS.map(([x]) => x).filter((x) => v['wd_' + x]); return a.length ? a : null; })(),
+  ...(v.annual_leave_days !== undefined && v.annual_leave_days !== '' ? { annual_leave_days: +v.annual_leave_days } : {}),
+  ...(v.casual_leave_days !== undefined && v.casual_leave_days !== '' ? { casual_leave_days: +v.casual_leave_days } : {}) });
 
 /* ---------- today board: the owner / manager records attendance for anyone ---------- */
 export async function todayBoard({ c, list, redraw }) {

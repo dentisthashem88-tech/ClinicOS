@@ -1,4 +1,5 @@
 import { cashPage } from './pages/cash.js';
+import { receptionPage } from './pages/reception.js';
 import { followupPage } from './pages/followup.js';
 import { feedbackButton } from './feedback.js';
 import { applySavedIcon, updateAppIcon } from './appicon.js';
@@ -30,6 +31,7 @@ import { subscriptionPage } from './pages/subscription.js';
 const ROUTES = [
   { sep: 'العمل اليومي' },
   { path: 'dashboard', t: 'الرئيسية', icon: '🏠', page: dashboardPage },
+  { path: 'reception', t: 'الاستقبال', icon: '🛎️', perm: 'appointments.write', mod: 'appointments', page: receptionPage },
   { path: 'appointments', t: 'المواعيد', icon: '📅', perm: 'appointments.read', mod: 'appointments', page: appointmentsPage },
   { path: 'patients', t: 'المرضى', icon: '🧑‍⚕️', perm: 'patients.read', mod: 'patients', page: patientsPage },
   { path: 'patient', hidden: true, perm: 'patients.read', page: patientPage },

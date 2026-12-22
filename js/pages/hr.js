@@ -1,3 +1,4 @@
+import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js';
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText } from '../core.js';
 import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js';
 import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js';
@@ -5,13 +6,14 @@ import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDay
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
   const tabs = [['me', 'حضوري وإجازاتي', can('attendance.record')], ['emp', 'الموظفين', can('hr.read')], ['att', 'الحضور', can('attendance.manage')],
-    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['adj', '⏱️ الخصومات والإضافي', can('payroll.manage') || can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')]].filter((t) => t[2]);
+    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['adj', '⏱️ الخصومات والإضافي', can('payroll.manage') || can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')],
+    ['bal', '🌴 رصيد الإجازات', can('attendance.manage') || can('hr.read')], ['roster', '📅 جدول الشيفتات', true], ['targets', '🎯 الأهداف', can('hr.read')]].filter((t) => t[2]);
   let tab = tabs[0][0], who = 'all';
   const bar = h('div', { class: 'tabs' }), body = h('div', {}), whoBox = h('div', {});
   const draw = async () => {
     bar.replaceChildren(...tabs.map(([k, t]) => h('button', { class: k === tab ? 'active' : '', onclick: () => { tab = k; draw(); } }, t)));
     whoBox.replaceChildren(['emp', 'att', 'leave', 'payroll'].includes(tab) ? whoSwitch(() => who, (v) => { who = v; draw(); }) : '');
-    try { body.replaceChildren(await ({ me, emp, att, leave, adj, payroll, comm })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
+    try { body.replaceChildren(await ({ me, emp, att, leave, adj, payroll, comm, bal: () => balancesTab(c), roster: () => rosterTab(c), targets: () => targetsTab(c) })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
   const emps = () => q(sb.from('clinicos_employees').select('*').eq('clinic_id', c).order('full_name'));
   const empsW = async () => (await emps()).filter(byWho(who));
@@ -22,7 +24,8 @@ export async function hrPage() {
     if (!mine) return h('div', { class: 'empty' }, 'حسابك غير مرتبط بملف موظف — اطلب من الإدارة إضافتك في تبويب الموظفين');
     const [att, lv] = await Promise.all([q(sb.from('clinicos_attendance').select('*').eq('employee_id', mine.id).order('work_date', { ascending: false }).limit(31)),
       q(sb.from('clinicos_leave_requests').select('*').eq('employee_id', mine.id).order('created_at', { ascending: false }))]);
-    return h('div', {}, h('div', { class: 'row', style: 'margin-bottom:12px' },
+    const [balCard, tgCard] = await Promise.all([myBalanceCard(c).catch(() => null), myTargetsCard(c).catch(() => null)]);
+    return h('div', {}, balCard, tgCard, h('div', { class: 'row', style: 'margin-bottom:12px' },
       h('button', { class: 'btn primary', onclick: () => run(async () => { await punch('in', c, b); draw(); }, 'تم تسجيل الحضور') }, '✅ حضور'),
       h('button', { class: 'btn', onclick: () => run(async () => { await punch('out', c, b); draw(); }, 'تم تسجيل الانصراف') }, '🚪 انصراف'),
       h('button', { class: 'btn', onclick: () => leaveForm(null) }, '🌴 طلب إجازة / إذن')),
