@@ -14,7 +14,9 @@ for (const m of ['replaceChildren', 'append', 'prepend']) {
 /* ---------- global state ---------- */
 export const state = { user: null, contexts: [], clinic: null, branch: null, settings: {} };
 /* per-clinic locale (Settings ← بيانات العيادة): currency, time zone, phone country code */
-const CUR = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', OMR: 'ر.ع', BHD: 'د.ب', JOD: 'د.أ', USD: '$', EUR: '€' };
+export const CUR = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', OMR: 'ر.ع', BHD: 'د.ب', JOD: 'د.أ', USD: '$', EUR: '€', GBP: '£' };
+export const CUR_NAME = { EGP: 'جنيه مصري', USD: 'دولار أمريكي', EUR: 'يورو', SAR: 'ريال سعودي', AED: 'درهم إماراتي', GBP: 'جنيه إسترليني', KWD: 'دينار كويتي', QAR: 'ريال قطري', OMR: 'ريال عماني', BHD: 'دينار بحريني', JOD: 'دينار أردني' };
+export const fxMoney = (v, cur) => Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + (CUR[cur] || cur);
 export const currencyLabel = () => CUR[state.settings?.currency] || state.settings?.currency || CURRENCY;
 export const tz = () => state.settings?.timezone || 'Africa/Cairo';
 export const countryCode = () => String(state.settings?.phone_country_code || '20').replace(/[^0-9]/g, '') || '20';
@@ -30,6 +32,7 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'invalid currency': 'اختار عملة غير عملة العيادة الأساسية',
   'bonus already applied': 'المكافأة دي اتضافت قبل كده',
   'no bonus set': 'الهدف ده مالوش مكافأة',
   'target not reached': 'الهدف لسه ما اتحققش',

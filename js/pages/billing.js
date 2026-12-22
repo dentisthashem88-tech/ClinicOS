@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, dt, statusBadge, services, exportCSV, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js';
 import { setTitle } from '../app.js';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
@@ -121,10 +121,7 @@ export async function invoicePage({ id, refresh }) {
         async (v) => { await rpc('clinicos_add_invoice_item', { p_invoice: id, p_description: v.desc, p_quantity: +v.qty || 1, p_unit_price: +v.price }); refresh(); }) }, '＋ بند حر'),
       h('button', { class: 'btn primary', onclick: () => run(async () => { await rpc('clinicos_issue_invoice', { p_invoice: id }); refresh(); }, 'تم إصدار الفاتورة') }, '✔ إصدار الفاتورة'));
   }
-  if (['issued', 'part_paid'].includes(inv.status) && can('payments.record')) actions.append(h('button', { class: 'btn primary', onclick: () => formModal('تسجيل دفعة', [
-    { k: 'amount', t: est ? `المبلغ (المطلوب من المريض ${money(patientDue)} — الباقي على التعاقد)` : 'المبلغ', type: 'number', req: true, step: '0.01', value: patientDue ?? bal?.balance ?? bal?.outstanding ?? '' },
-    { k: 'method', t: 'طريقة الدفع', type: 'select', options: METHODS }, { k: 'ref', t: 'رقم مرجعي (إيصال/تحويل)', full: true }],
-    async (v) => { await rpc('clinicos_record_invoice_payment', { p_invoice: id, p_amount: +v.amount, p_method: v.method, p_reference: v.ref || ('CASH-' + Date.now()) }); toast('تم تسجيل الدفعة'); refresh(); }) }, '💵 تسجيل دفعة'));
+  if (['issued', 'part_paid'].includes(inv.status) && can('payments.record')) actions.append(h('button', { class: 'btn primary', onclick: () => payModal(id, est ? patientDue : (patientDue ?? bal?.balance ?? bal?.outstanding), !!est, refresh) }, '💵 تسجيل دفعة'));
   if (inv.status !== 'draft' && can('claims.manage')) actions.append(h('button', { class: 'btn', onclick: async () => {
     const covs = await q(sb.from('clinicos_patient_coverages').select('id, member_number, clinicos_payer_contracts(clinicos_payers(name))').eq('patient_id', inv.patient_id).eq('active', true));
     if (!covs.length) return toast('المريض غير مربوط بأي تعاقد', true);
@@ -167,7 +164,7 @@ export async function invoicePage({ id, refresh }) {
         { k: 'd', t: `الخصم (السعر ${money((r.list_price ?? r.unit_price) * r.quantity)})`, type: 'number', step: 'any', min: 0, value: r.discount_amount }, { k: 'n', t: 'السبب', full: true, value: r.discount_note || '' }],
         async (v) => { await rpc('clinicos_update_visit_item', { p_item: r.id, p_discount_amount: +v.d || 0, p_discount_note: v.n || null, p_on_contract: null, p_doctor: null }); refresh(); }) }, 'خصم') : '' }],
       items, 'لا توجد بنود — أضف خدمة')),
-    h('div', { class: 'card' }, h('h2', {}, 'المدفوعات'), table([{ t: 'التاريخ', f: (r) => dt(r.created_at) }, { t: 'المبلغ', f: (r) => money(r.amount) }, { t: 'الطريقة', f: (r) => (METHODS.find((m) => m[0] === r.method) || [0, r.method])[1] },
+    h('div', { class: 'card' }, h('h2', {}, 'المدفوعات'), table([{ t: 'التاريخ', f: (r) => dt(r.created_at) }, { t: 'المبلغ', f: (r) => r.paid_currency ? h('span', {}, money(r.amount), h('div', { class: 'muted', style: 'font-size:12px' }, `اتدفع ${fxMoney(r.paid_amount, r.paid_currency)} × ${+r.fx_rate}`)) : money(r.amount) }, { t: 'الطريقة', f: (r) => (METHODS.find((m) => m[0] === r.method) || [0, r.method])[1] },
       { t: 'المرجع', k: 'reference' }, { t: '', f: (r) => reversed.has(r.id) ? statusBadge('void') : can('payments.reverse') ? h('button', { class: 'btn sm danger', onclick: () => confirmReason('عكس الدفعة', async (rs) => { await rpc('clinicos_reverse_invoice_payment', { p_payment: r.id, p_reason: rs }); refresh(); }) }, 'عكس') : '' }], pays, 'لا توجد مدفوعات')));
 }
 
@@ -180,6 +177,46 @@ function printInvoice(inv, items, pays, total, est) {
   <h3>المدفوع من المريض: ${money(selfPaid)} — المتبقي على المريض: ${money(Math.max(0, +est.patient_share - selfPaid))}</h3>` : '';
   printDoc('فاتورة ' + inv.number, `<h2>فاتورة رقم ${esc(inv.number)}</h2><p>التاريخ: ${d(inv.issued_at || new Date())} — المريض: <b>${esc(inv.patients?.full_name)}</b> (ملف ${inv.patients?.file_number ?? ''})</p>
   <table><tr><th>الوصف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${items.map((i) => `<tr><td>${esc(i.description)}</td><td>${i.quantity}</td><td>${money(i.unit_price)}</td><td>${money(i.quantity * i.unit_price)}</td></tr>`).join('')}</table>
+  ${pays.some((p) => p.paid_currency) ? `<p>دفعات بعملة أجنبية: ${pays.filter((p) => p.paid_currency).map((p) => `${fxMoney(p.paid_amount, p.paid_currency)} (سعر ${+p.fx_rate}) = ${money(p.amount)}`).join(' — ')}</p>` : ''}
   ${disc > 0 ? `<p>إجمالي الخصومات المطبقة: ${money(disc)}</p>` : ''}
   ${split || `<h3>الإجمالي: ${money(total)} — المدفوع: ${money(paid)} — المتبقي: ${money(total - paid)}</h3>`}${split ? `<p>إجمالي الفاتورة: ${money(total)}</p>` : ''}`);
+}
+
+/* payment in the clinic's currency or a foreign one (books stay in the clinic's currency) */
+const FX = ['USD', 'EUR', 'SAR', 'AED', 'GBP', 'KWD', 'QAR'];
+export async function payModal(invoiceId, due, onContract, after) {
+  const base = state.settings?.currency || 'EGP';
+  const rates = await q(sb.from('clinicos_fx_rates').select('currency,rate').eq('clinic_id', state.clinic.clinic_id)).catch(() => []);
+  const rateOf = (c) => rates.find((r) => r.currency === c)?.rate || '';
+  const cur = h('select', {}, h('option', { value: base }, `${CUR_NAME[base] || base} (عملة العيادة)`), ...FX.filter((c) => c !== base).map((c) => h('option', { value: c }, CUR_NAME[c] || c)));
+  const amt = h('input', { type: 'number', step: '0.01', min: 0, value: due ?? '' });
+  const rate = h('input', { type: 'number', step: 'any', min: 0 });
+  const method = h('select', {}, ...METHODS.map(([k, t]) => h('option', { value: k }, t)));
+  const ref = h('input', { placeholder: 'رقم الإيصال / التحويل' });
+  const hint = h('div', { class: 'muted', style: 'font-size:13px;min-height:18px' });
+  const rateRow = h('label', { class: 'f', style: 'display:none' }, 'سعر الصرف', rate);
+  const fx = () => cur.value !== base;
+  const upd = () => {
+    rateRow.style.display = fx() ? '' : 'none';
+    rate.placeholder = `1 ${CUR[cur.value] || cur.value} = كام ${currencyLabel()}`;
+    if (!fx()) { hint.textContent = due != null ? 'المطلوب: ' + money(due) : ''; return; }
+    const r = +rate.value;
+    hint.textContent = r > 0 ? `${fxMoney(+amt.value || 0, cur.value)} = ${money(Math.round((+amt.value || 0) * r * 100) / 100)}` + (due != null ? ` — المطلوب ${money(due)} ≈ ${fxMoney(Math.ceil(due / r * 100) / 100, cur.value)}` : '') : 'اكتب سعر الصرف';
+  };
+  cur.onchange = () => { if (fx()) { rate.value = rateOf(cur.value); if (due != null && +rate.value) amt.value = Math.ceil(due / +rate.value * 100) / 100; } else amt.value = due ?? ''; upd(); };
+  amt.oninput = upd; rate.oninput = () => { if (fx() && due != null && +rate.value && document.activeElement === rate) amt.value = Math.ceil(due / +rate.value * 100) / 100; upd(); };
+  upd();
+  modal('تسجيل دفعة', h('div', {},
+    onContract ? h('p', { class: 'muted', style: 'margin-top:0;font-size:13px' }, 'المبلغ المكتوب هو نصيب المريض — الباقي على التعاقد.') : null,
+    h('label', { class: 'f' }, 'العملة', cur), h('label', { class: 'f' }, 'المبلغ', amt), rateRow, hint,
+    h('label', { class: 'f' }, 'طريقة الدفع', method), h('label', { class: 'f' }, 'رقم مرجعي (إيصال/تحويل)', ref)),
+  [{ t: 'تسجيل', cls: 'primary', fn: (close) => run(async () => {
+    if (!(+amt.value > 0)) throw new Error('اكتب المبلغ');
+    const reference = ref.value || ('CASH-' + Date.now());
+    if (fx()) {
+      if (!(+rate.value > 0)) throw new Error('اكتب سعر الصرف');
+      await rpc('clinicos_record_fx_payment', { p_invoice: invoiceId, p_paid_amount: +amt.value, p_currency: cur.value, p_rate: +rate.value, p_method: method.value, p_reference: reference });
+    } else await rpc('clinicos_record_invoice_payment', { p_invoice: invoiceId, p_amount: +amt.value, p_method: method.value, p_reference: reference });
+    close(); if (after) after();
+  }, 'تم تسجيل الدفعة').catch(() => {}) }]);
 }

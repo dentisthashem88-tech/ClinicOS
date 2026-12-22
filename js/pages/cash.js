@@ -1,5 +1,5 @@
 /* Daily cash drawer closing: what should be in the drawer vs what was counted. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, confirmReason } from '../core.js';
+import { fxMoney, sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, confirmReason } from '../core.js';
 
 const METHOD = { cash: 'كاش', card: 'فيزا', bank: 'تحويل بنكي', wallet: 'محفظة', insurance: 'تأمين/تعاقد' };
 const todayStr = () => new Date().toLocaleDateString('en-CA');
@@ -47,6 +47,9 @@ export async function cashPage() {
         stat('مرتجعات كاش', money(s.cash_refunds)), stat('مصروفات كاش', money(s.cash_expenses))),
       h('div', { class: 'card', style: 'text-align:center' }, h('div', { class: 'muted' }, 'المفروض يكون في الدرج'), h('div', { style: 'font-size:28px;font-weight:700' }, money(s.expected)),
         other.length ? h('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'غير الكاش النهارده: ' + other.map(([m, v]) => `${METHOD[m] || m} ${money(v)}`).join(' — ')) : null),
+      Object.keys(s.foreign_cash || {}).length ? h('div', { class: 'card', style: 'background:#eff6ff' }, h('b', {}, '💱 كاش بعملات أجنبية (يتعدّ لوحده)'),
+        ...Object.entries(s.foreign_cash).map(([c, x]) => h('div', { style: 'margin-top:4px;font-size:15px' }, h('b', {}, fxMoney(x.amount, c)), h('span', { class: 'muted', style: 'font-size:12px' }, ' — اتحسب في الفواتير ' + money(x.booked)))),
+        h('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, 'العملات الأجنبية مش داخلة في «المفروض يكون في الدرج» فوق.')) : null,
       cl ? h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'تقفيل اليوم'),
         h('div', { class: 'grid g2', style: 'font-size:14px' },
           h('div', {}, 'اتعدّ: ', h('b', {}, money(cl.counted))), h('div', {}, 'الفرق: ', h('b', { style: `color:${diffTone(cl.difference)}` }, +cl.difference === 0 ? 'مظبوط' : money(cl.difference))),
