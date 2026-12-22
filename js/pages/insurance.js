@@ -1,4 +1,5 @@
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services, today } from '../core.js';
+import { sendEinvoice, checkEinvoice, etaBadge, etaErrors } from '../eta.js';
 
 const KIND = { syndicate: 'نقابة', insurance: 'شركة تأمين', company: 'شركة', government: 'جهة حكومية', other: 'أخرى' };
 
@@ -22,7 +23,17 @@ export async function insurancePage() {
     for (const p of ps) {
       const mine = cts.filter((x) => x.payer_id === p.id);
       wrap.append(h('div', { class: 'card', style: 'margin-top:12px' },
-        h('div', { class: 'row' }, h('b', {}, p.name), badge(KIND[p.kind]), h('span', { class: 'muted' }, `سداد خلال ${p.payment_terms_days} يوم`), p.phone ? h('span', { class: 'muted' }, '☎ ' + p.phone) : null, h('span', { class: 'spacer' }),
+        h('div', { class: 'row' }, h('b', {}, p.name), badge(KIND[p.kind]), h('span', { class: 'muted' }, `سداد خلال ${p.payment_terms_days} يوم`), p.phone ? h('span', { class: 'muted' }, '☎ ' + p.phone) : null,
+          p.tax_rin ? badge('🧾 ' + p.tax_rin, 'info') : null, h('span', { class: 'spacer' }),
+          h('button', { class: 'btn sm', onclick: () => formModal('🧾 بيانات الضرائب — ' + p.name, [
+            { full: true, node: h('p', { class: 'muted', style: 'margin:0;font-size:12px' }, 'مطلوبة عشان الفاتورة الإلكترونية تتبعت باسم الجهة (من البطاقة الضريبية بتاعتها).') },
+            { k: 'rin', t: 'الرقم الضريبي (9 أرقام)', value: p.tax_rin || '' }, { k: 'gov', t: 'المحافظة', value: p.governate || '' },
+            { k: 'city', t: 'المدينة / الحي', value: p.region_city || '' }, { k: 'street', t: 'الشارع', value: p.street || '' }, { k: 'bld', t: 'رقم العقار', value: p.building_number || '' }],
+          async (v) => {
+            if (v.rin && !/^\d{9}$/.test(v.rin.trim())) throw new Error('الرقم الضريبي لازم يكون 9 أرقام');
+            await q(sb.from('clinicos_payers').update({ tax_rin: v.rin.trim() || null, governate: v.gov.trim() || null, region_city: v.city.trim() || null, street: v.street.trim() || null, building_number: v.bld.trim() || null }).eq('id', p.id));
+            toast('اتحفظ'); draw();
+          }) }, '🧾 بيانات الضرائب'),
           h('button', { class: 'btn sm', onclick: () => formModal('تعاقد جديد مع ' + p.name, [
             { k: 'ref', t: 'رقم/مرجع العقد' }, { k: 'cov', t: 'نسبة التغطية الافتراضية %', type: 'number', value: 100, min: 0 },
             { k: 'disc', t: 'خصم على الأسعار %', type: 'number', value: 0, min: 0 }, { k: 'limit', t: 'حد سنوي لكل مريض (اختياري)', type: 'number' },
@@ -88,7 +99,21 @@ export async function insurancePage() {
       });
   }
   async function claims() {
-    const rows = await q(sb.from('clinicos_claims').select('*, clinicos_payers(name), patients(full_name), clinicos_invoices(number)').eq('clinic_id', c).order('created_at', { ascending: false }).limit(300));
+    const [rows, eis, etaOn] = await Promise.all([
+      q(sb.from('clinicos_claims').select('*, clinicos_payers(name), patients(full_name), clinicos_invoices(number)').eq('clinic_id', c).order('created_at', { ascending: false }).limit(300)),
+      q(sb.from('clinicos_einvoices').select('id,claim_id,status,errors,eta_uuid,eta_long_id,env').eq('clinic_id', c)).catch(() => []),
+      q(sb.from('clinicos_eta_settings').select('enabled').eq('clinic_id', c)).then((r) => !!r[0]?.enabled).catch(() => false)]);
+    const eiOf = (r) => eis.find((x) => x.claim_id === r.id);
+    const eCol = (r) => {
+      const ei = eiOf(r);
+      if (!etaOn && !ei) return '';
+      const can2 = !['draft', 'cancelled', 'rejected'].includes(r.status);
+      return h('div', { style: 'display:flex;flex-direction:column;gap:4px;align-items:flex-start' },
+        ei ? etaBadge(ei.status) : null,
+        ei?.errors && ['invalid', 'rejected'].includes(ei.status) ? h('div', { class: 'muted', style: 'font-size:11px;max-width:220px' }, etaErrors(ei.errors)) : null,
+        etaOn && can2 && (!ei || ['prepared', 'rejected', 'invalid'].includes(ei.status)) ? h('button', { class: 'btn sm primary', onclick: () => sendEinvoice(r, draw) }, ei ? '🔁 إرسال تاني' : '🧾 إرسال إلكتروني') : null,
+        ei && ei.eta_uuid ? h('button', { class: 'btn sm', onclick: () => checkEinvoice(ei, draw) }, '🔄 تحديث الحالة') : null);
+    };
     const act = (r) => {
       const b = [];
       if (r.status === 'draft') b.push(['submitted', 'تقديم'], ['cancelled', 'إلغاء']);
@@ -107,7 +132,7 @@ export async function insurancePage() {
     return table([{ t: '#', k: 'claim_number' }, { t: 'الجهة', f: (r) => r.clinicos_payers?.name }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) },
       { t: 'الفاتورة', f: (r) => h('a', { href: '#/invoice/' + r.invoice_id }, r.clinicos_invoices?.number) }, { t: 'المطلوب', f: (r) => money(r.claimed_amount) },
       { t: 'المعتمد', f: (r) => money(r.approved_amount) }, { t: 'المسدد', f: (r) => money(r.paid_amount) }, { t: 'الحالة', f: (r) => statusBadge(r.status) },
-      { t: 'تاريخ التقديم', f: (r) => d(r.submitted_at) }, { t: '', f: act }], rows, 'لا توجد مطالبات — أنشئها من صفحة الفاتورة');
+      { t: 'تاريخ التقديم', f: (r) => d(r.submitted_at) }, { t: 'فاتورة إلكترونية', f: eCol }, { t: '', f: act }], rows, 'لا توجد مطالبات — أنشئها من صفحة الفاتورة');
   }
   async function aging() {
     const rows = await q(sb.from('clinicos_claims_aging').select('*').eq('clinic_id', c));

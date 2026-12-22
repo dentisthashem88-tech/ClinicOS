@@ -1,3 +1,4 @@
+import { etaCard } from './etasettings.js';
 import { updateAppIcon } from '../appicon.js';
 import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js';
 import { branchCheckinCard, hrPolicyCard } from './attendance.js';
@@ -75,6 +76,7 @@ export async function settingsPage() {
           Object.assign(state.settings, { currency: v.currency, timezone: v.timezone, phone_country_code: v.phone_country_code });
         }, 'تم الحفظ') }, 'حفظ')),
       ['owner', 'deputy_owner'].includes(state.clinic.role) ? backupCard() : null,
+      (state.clinic.modules || []).includes('insurance') ? await etaCard() : null,
       ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'card' }, h('h2', {}, '👨‍⚕️ دورك في العيادة'),
         h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!state.clinic.practices, style: 'width:auto',
           onchange: (e) => run(async () => { await rpc('clinicos_set_practices', { p_clinic: c, p_on: e.target.checked }); state.clinic.practices = e.target.checked; location.reload(); },
