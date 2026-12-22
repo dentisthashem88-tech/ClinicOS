@@ -37,7 +37,7 @@ begin
  select coalesce(sum(amount),0) into v_paid from public.clinicos_net_invoice_payments where invoice_id=p_invoice;
  if v_amt > v_total - v_paid and v_amt - (v_total - v_paid) <= greatest(p_rate, 1) then v_amt := v_total - v_paid; end if;
  v_id := public.clinicos_record_invoice_payment(p_invoice, v_amt, p_method, p_reference);
- update public.clinicos_invoice_payments set paid_currency=p_currency, paid_amount=p_paid_amount, fx_rate=p_rate where id=v_id;
+ -- (superseded by 2026-12-22b: payments are immutable, the fields are filled by a trigger at insert)
  -- remember the rate used for next time
  insert into public.clinicos_fx_rates(clinic_id,currency,rate,updated_by) values (v_clinic,p_currency,p_rate,auth.uid())
   on conflict (clinic_id,currency) do update set rate=excluded.rate, updated_by=excluded.updated_by, updated_at=now();

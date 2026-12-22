@@ -61,13 +61,21 @@ export function pendingStatus(apptId) {
 const OPNAME = { status: 'تحديث حالة موعد', book: 'حجز', pay_cash: 'دفع كاش' };
 async function send(o) {
   if (o.type === 'status') {
+    // skip if someone already moved the appointment on (e.g. the doctor finished it while this device was offline)
+    if (o.from) {
+      const cur = (await q(sb.from('clinicos_appointments').select('status').eq('id', o.appt)))[0]?.status;
+      if (cur && cur !== o.from) return;
+    }
     await rpc('clinicos_update_appointment', { p_appointment: o.appt, p_status: o.status, p_starts_at: null, p_ends_at: null, p_doctor_id: null });
   } else if (o.type === 'book') {
     let pid = o.patient_id;
     if (!pid) {
       // a patient added while offline: reuse one with the same phone if it was already created
-      const same = o.phone ? await q(sb.from('patients').select('id').eq('clinic_id', state.clinic.clinic_id).eq('phone', o.phone).limit(1)) : [];
-      pid = same[0]?.id || await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: o.branch, p_data: { full_name: o.name, phone: o.phone || null, referral_source: null } });
+      // the same patient if it was already created by an earlier try (same name AND phone, created after the booking was queued)
+      const same = await q(sb.from('patients').select('id,full_name').eq('clinic_id', state.clinic.clinic_id).eq('full_name', o.name)
+        .gte('created_at', new Date(o.at - 60000).toISOString()).limit(5));
+      const hit = same.find(() => true);
+      pid = hit?.id || await rpc('clinicos_save_patient', { p_patient: null, p_clinic: state.clinic.clinic_id, p_branch: o.branch, p_data: { full_name: o.name, phone: o.phone || null, referral_source: null } });
       const l = outbox(); const me = l.find((x) => x.id === o.id); if (me) { me.patient_id = pid; saveOut(l); }
     }
     const dup = await q(sb.from('clinicos_appointments').select('id').eq('patient_id', pid).eq('starts_at', o.starts_at).limit(1));
@@ -84,7 +92,11 @@ async function send(o) {
       const bal = await rpc('clinicos_invoice_balance', { p_invoice: inv.id }).catch(() => null);
       const due = +(bal?.balance ?? bal?.outstanding ?? left);
       const pay = Math.min(left, due); if (pay <= 0) continue;
-      await rpc('clinicos_record_invoice_payment', { p_invoice: inv.id, p_amount: pay, p_method: 'cash', p_reference: o.ref + (n ? '-' + n : '') });
+      const ref = o.ref + (n ? '-' + n : '');
+      // booked at the time the cash was collected (the server keeps it within 3 days and off closed days)
+      await rpc('clinicos_record_offline_cash', { p_invoice: inv.id, p_amount: pay, p_reference: ref, p_collected_at: new Date(o.at).toISOString() })
+        .catch((e) => (/clinicos_record_offline_cash|PGRST202|function .* does not exist/i.test(String(e?.message) + e?.code)
+          ? rpc('clinicos_record_invoice_payment', { p_invoice: inv.id, p_amount: pay, p_method: 'cash', p_reference: ref }) : Promise.reject(e)));
       n++; left = Math.round((left - pay) * 100) / 100;
     }
     if (left > 0) throw new Error(`اتسجل ${o.amount - left} بس — مفيش فواتير مفتوحة للمريض بالباقي (${left})`);
@@ -113,6 +125,17 @@ export async function flush({ quiet = false } = {}) {
 window.addEventListener('online', () => { setOffline(false); setTimeout(() => flush(), 1500); });
 window.addEventListener('offline', () => setOffline(true));
 setInterval(() => { if (navigator.onLine && outbox().some((o) => !o.error)) flush({ quiet: false }); }, 30000);
+
+/* sign out: remove this user's saved screens and patient list from the device (a shared reception PC) */
+export function clearDeviceData() {
+  const pending = outbox().filter((o) => !o.error).length;
+  if (pending && !confirm(`فيه ${pending} عملية اتسجلت والنت فاصل ولسه ما اترفعتش. لو خرجت دلوقتي هتضيع. تخرج برضه؟`)) return false;
+  const uid = state.user?.id || '';
+  for (const k of Object.keys(localStorage)) if (k.startsWith('clinicos_snap:' + uid) || k.startsWith('clinicos_outbox:' + uid) || k === 'clinicos_ctx:' + uid) localStorage.removeItem(k);
+  return true;
+}
+// saved screens older than a week are dropped
+try { for (const k of Object.keys(localStorage)) if (k.startsWith('clinicos_snap:')) { const v = JSON.parse(localStorage.getItem(k)); if (!v?.at || Date.now() - v.at > 7 * 864e5) localStorage.removeItem(k); } } catch { /* ignore */ }
 
 /* the strip at the top of every page */
 export function offlineBar() {

@@ -45,7 +45,7 @@ export async function receptionPage() {
     const set = (a, s, label) => {
       if (a.local) return toast('الحجز ده لسه ما اترفعش — استنى لما النت يرجع', true);
       return run(async () => {
-        const r = await doOrQueue({ type: 'status', appt: a.id, status: s, label: (a.patients?.full_name || '') + ' ' + tm(a.starts_at) },
+        const r = await doOrQueue({ type: 'status', appt: a.id, from: a.status, status: s, label: (a.patients?.full_name || '') + ' ' + tm(a.starts_at) },
           () => rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: s, p_starts_at: null, p_ends_at: null, p_doctor_id: null }));
         if (!r.done) toast('📴 اتسجل على الجهاز — هيترفع لما النت يرجع');
         draw();
@@ -60,7 +60,7 @@ export async function receptionPage() {
       const p = a.patients || {}; const debt = owes(a.patient_id);
       return h('div', { class: 'card', style: `margin:0 0 8px;padding:10px 12px;${late(a) ? 'border-inline-start:5px solid #f59e0b;border-radius:0 12px 12px 0;' : ''}` },
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('b', { style: 'font-size:15px;direction:ltr' }, tm(a.starts_at)),
-          h('a', { href: '#/patient/' + a.patient_id, style: 'font-weight:700' }, p.full_name || '—'), statusBadge(a.status), h('span', { class: 'spacer' }),
+          h('a', { href: '#/patient/' + a.patient_id, 'data-notr': '', style: 'font-weight:700' }, p.full_name || '—'), statusBadge(a.status), h('span', { class: 'spacer' }),
           debt > 0 ? h('span', { class: 'badge warn' }, 'عليه ' + money(debt)) : null),
         h('div', { class: 'muted', style: 'font-size:12px;margin:3px 0' }, [a.doctor_id ? 'د. ' + docName(a.doctor_id).replace(/^د\.?\s*/, '') : null, a.reason, late(a) ? '⏰ متأخر' : null].filter(Boolean).join(' — ')),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:6px' },

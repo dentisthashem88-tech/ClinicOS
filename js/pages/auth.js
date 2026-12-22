@@ -58,7 +58,7 @@ const ST = { pending: '⏳ في انتظار موافقة العيادة', appro
 // shown when the signed-in user has no clinic yet
 export function onboardingPage(loadContext, render) {
   const box = h('div', { class: 'box', style: 'max-width:460px' });
-  const signOut = h('p', { style: 'margin-top:16px' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'));
+  const signOut = h('p', { style: 'margin-top:16px' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); if (!(await import('../offline.js')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'));
   let tab = pending('join') ? 'join' : 'owner';
 
   const ownerPane = () => {

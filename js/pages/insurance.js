@@ -1,5 +1,5 @@
 import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services, today } from '../core.js';
-import { sendEinvoice, checkEinvoice, etaBadge, etaErrors } from '../eta.js';
+import { sendEinvoice, checkEinvoice, etaBadge, etaErrors, markNotReceived } from '../eta.js';
 
 const KIND = { syndicate: 'نقابة', insurance: 'شركة تأمين', company: 'شركة', government: 'جهة حكومية', other: 'أخرى' };
 
@@ -101,7 +101,7 @@ export async function insurancePage() {
   async function claims() {
     const [rows, eis, etaOn] = await Promise.all([
       q(sb.from('clinicos_claims').select('*, clinicos_payers(name), patients(full_name), clinicos_invoices(number)').eq('clinic_id', c).order('created_at', { ascending: false }).limit(300)),
-      q(sb.from('clinicos_einvoices').select('id,claim_id,status,errors,eta_uuid,eta_long_id,env').eq('clinic_id', c)).catch(() => []),
+      q(sb.from('clinicos_einvoices').select('id,claim_id,internal_id,status,errors,eta_uuid,eta_long_id,env').eq('clinic_id', c)).catch(() => []),
       q(sb.from('clinicos_eta_settings').select('enabled').eq('clinic_id', c)).then((r) => !!r[0]?.enabled).catch(() => false)]);
     const eiOf = (r) => eis.find((x) => x.claim_id === r.id);
     const eCol = (r) => {
@@ -112,7 +112,8 @@ export async function insurancePage() {
         ei ? etaBadge(ei.status) : null,
         ei?.errors && ['invalid', 'rejected'].includes(ei.status) ? h('div', { class: 'muted', style: 'font-size:11px;max-width:220px' }, etaErrors(ei.errors)) : null,
         etaOn && can2 && (!ei || ['prepared', 'rejected', 'invalid'].includes(ei.status)) ? h('button', { class: 'btn sm primary', onclick: () => sendEinvoice(r, draw) }, ei ? '🔁 إرسال تاني' : '🧾 إرسال إلكتروني') : null,
-        ei && ei.eta_uuid ? h('button', { class: 'btn sm', onclick: () => checkEinvoice(ei, draw) }, '🔄 تحديث الحالة') : null);
+        ei && ei.eta_uuid ? h('button', { class: 'btn sm', onclick: () => checkEinvoice(ei, draw) }, '🔄 تحديث الحالة') : null,
+        ei && ei.status === 'submitting' && !ei.eta_uuid && can('settings.manage') ? h('button', { class: 'btn sm', onclick: () => markNotReceived(ei, draw) }, 'مستلمتهاش') : null);
     };
     const act = (r) => {
       const b = [];

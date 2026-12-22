@@ -56,19 +56,33 @@ Deno.serve(async (req) => {
 
     if (action === "submit") {
       if (!allowed) return out({ error: "not permitted" }, 403);
-      if (!["prepared", "rejected", "invalid"].includes(row.status)) return out({ error: "einvoice already submitted" }, 409);
       if (typeof signature !== "string" || signature.length < 100) return out({ error: "signature missing" }, 400);
-      const t = await token(row.clinic_id, env);
-      const doc = { ...row.document, signatures: [{ signatureType: "I", value: signature }] };
-      const r = await fetch(ENV[env].api + "/api/v1.0/documentsubmissions", {
-        method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ documents: [doc] }),
-      });
-      const j = await r.json().catch(() => ({}));
-      const acc = j.acceptedDocuments?.[0];
+      // moves the row to "submitting" under a lock: a second click or tab is refused here
+      const { data: begin, error: bErr } = await user.rpc("clinicos_eta_begin_submit", { p_id: id });
+      if (bErr) return out({ error: bErr.message }, 409);
+      let t: string;
+      try { t = await token(row.clinic_id, env); }
+      catch (e) {
+        await svc.rpc("clinicos_eta_record", { p_id: id, p_status: "rejected", p_submission: null, p_uuid: null, p_long: null, p_errors: { message: String((e as Error).message) } });
+        return out({ status: "rejected", errors: { message: String((e as Error).message) } });
+      }
+      const doc = { ...begin.document, signatures: [{ signatureType: "I", value: signature }] };
+      let r: Response, j: any;
+      try {
+        r = await fetch(ENV[env].api + "/api/v1.0/documentsubmissions", {
+          method: "POST", headers: { Authorization: "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify({ documents: [doc] }),
+        });
+        j = await r.json().catch(() => null);
+      } catch (_e) {
+        // the request may or may not have reached ETA: stay "submitting" so nobody sends a second copy blindly
+        return out({ status: "unknown" });
+      }
+      const acc = j?.acceptedDocuments?.[0];
       if (r.ok && acc?.uuid) {
         await svc.rpc("clinicos_eta_record", { p_id: id, p_status: "submitted", p_submission: j.submissionId || null, p_uuid: acc.uuid, p_long: acc.longId || null, p_errors: null });
         return out({ status: "submitted", uuid: acc.uuid, longId: acc.longId, link: acc.longId ? `${ENV[env].portal}/print/documents/${acc.uuid}/share/${acc.longId}` : null });
       }
+      if (r.status >= 500 || j === null) return out({ status: "unknown" });   // unclear answer: keep "submitting"
       const errors = j.rejectedDocuments?.[0]?.error || j.error || { status: r.status, body: j };
       await svc.rpc("clinicos_eta_record", { p_id: id, p_status: "rejected", p_submission: j.submissionId || null, p_uuid: null, p_long: null, p_errors: errors });
       return out({ status: "rejected", errors });

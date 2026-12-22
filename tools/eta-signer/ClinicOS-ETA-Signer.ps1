@@ -50,7 +50,8 @@ function SigningCertV2([System.Security.Cryptography.X509Certificates.X509Certif
 
 function Sign([string]$data, $cert) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes($data)
-  $ci = New-Object System.Security.Cryptography.Pkcs.ContentInfo (,$bytes)
+  # ETA Digital Signature Format v1.1: eContentType must be DigestData (1.2.840.113549.1.7.5)
+  $ci = New-Object System.Security.Cryptography.Pkcs.ContentInfo ((New-Object System.Security.Cryptography.Oid "1.2.840.113549.1.7.5"), $bytes)
   $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms ($ci, $true)   # detached
   $signer = New-Object System.Security.Cryptography.Pkcs.CmsSigner ($cert)
   $signer.DigestAlgorithm = New-Object System.Security.Cryptography.Oid "2.16.840.1.101.3.4.2.1"

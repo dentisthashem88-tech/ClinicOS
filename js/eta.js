@@ -2,7 +2,7 @@
  * 1) the database builds the invoice document of the claim (clinicos_eta_prepare)
  * 2) the document is serialized the ETA way and signed by the signer on the clinic computer (USB token)
  * 3) the eta-submit function sends it to the tax authority and records the answer. */
-import { sb, h, rpc, toast, errText, modal, badge, tr } from './core.js';
+import { sb, h, rpc, toast, errText, modal, badge, tr, confirmReason } from './core.js';
 
 /* ETA serialization: names upper-cased and quoted, values quoted as written, array name repeated before each element */
 export function etaSerialize(v, top = true) {
@@ -17,7 +17,7 @@ export function etaSerialize(v, top = true) {
   return out;
 }
 
-export const ETA_STATUS = { prepared: ['جاهزة للإرسال', 'info'], submitted: ['اتبعتت — مستنية المراجعة', 'warn'], valid: ['✅ مقبولة', 'ok'], invalid: ['❌ مرفوضة من المراجعة', 'bad'], rejected: ['❌ اترفضت', 'bad'], cancelled: ['اتلغت', ''] };
+export const ETA_STATUS = { prepared: ['جاهزة للإرسال', 'info'], submitting: ['⏳ الإرسال ما اتأكدش', 'warn'], submitted: ['اتبعتت — مستنية المراجعة', 'warn'], valid: ['✅ مقبولة', 'ok'], invalid: ['❌ مرفوضة من المراجعة', 'bad'], rejected: ['❌ اترفضت', 'bad'], cancelled: ['اتلغت', ''] };
 export const etaBadge = (st) => st ? badge(...(ETA_STATUS[st] || [st, ''])) : null;
 
 const errList = (e) => {
@@ -69,10 +69,16 @@ export async function sendEinvoice(claim, after) {
     if (res.status === 'submitted') {
       say('✅ اتبعتت ومستنية مراجعة المصلحة (عادة دقايق). دوس «تحديث الحالة» بعد شوية.', '#15803d');
       if (res.link) step.append(h('a', { href: res.link, target: '_blank', class: 'btn sm' }, '🔗 الفاتورة على بوابة الضرائب'));
+    } else if (res.status === 'unknown') {
+      say('⚠️ النت قطع وقت الإرسال، ومش معروف المصلحة استلمتها ولا لأ. ادخل بوابة الضرائب ودوّر على رقم ' + p.document.internalID + ': لو موجودة متبعتهاش تاني. لو مش موجودة، المالك يدوس «مستلمتهاش» قدام المطالبة وبعدين تتبعت تاني.', '#b45309');
     } else say('❌ اترفضت: ' + errList(res.errors), '#b91c1c');
   } catch (e) { say('⚠️ ' + errText(e), '#b91c1c'); }
   step.append(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: () => { close(); after?.(); } }, 'تمام')));
 }
+
+export const markNotReceived = (ei, after) => confirmReason('الفاتورة ' + ei.internal_id + ' مش موجودة على بوابة الضرائب؟', async (r) => {
+  await rpc('clinicos_eta_mark_not_received', { p_id: ei.id, p_reason: r }); toast('اتعلّمت — تقدر تبعتها تاني'); after?.();
+}, 'اتأكدت من البوابة إزاي؟ (مطلوب)');
 
 export async function checkEinvoice(ei, after) {
   try {

@@ -1,4 +1,4 @@
-/* English UI strings (Arabic phrase -> English). Generated from the app source. */
+/* English UI strings (Arabic phrase -> English). Generated from the app source. Words that are also common first names are left out so names are never translated. */
 export default {
 "؟": "?",
 "د": "Dr",
@@ -155,7 +155,6 @@ export default {
 "سؤال": "question",
 "سائل": "liquid",
 "ساعة": "hour",
-"سليم": "healthy",
 "سنة)": "year)",
 "سنون": "teeth",
 "سنوي": "annual",
@@ -178,7 +177,6 @@ export default {
 "عيون": "eyes",
 "غائب": "absent",
 "غياب": "absence",
-"فاضل": "left",
 "فروع": "branches",
 "فكرة": "idea",
 "فوري": "instant",
@@ -224,7 +222,6 @@ export default {
 "نسبة": "percentage",
 "نسخة": "copy",
 "نقدي": "cash",
-"هادي": "calm",
 "هامش": "margin",
 "هيتم": "will be",
 "والـ": "and the",
@@ -2800,7 +2797,6 @@ export default {
 "نشاط": "activity",
 "شغّل": "run",
 "تمام": "OK",
-"سماح": "Allow",
 "خاضعة": "taxable",
 "هتاخد": "you'll get",
 "أرقام": "digits",
@@ -2937,5 +2933,7 @@ export default {
 "واكتب سعر الصرف. الحساب بيتسجل بعملة العيادة، والكاش الأجنبي بيظهر لوحده في تقفيل الخزنة": "and enter the exchange rate. The account is recorded in the clinic's currency, and foreign cash shows separately in the cash drawer closing",
 "الشريط البرتقالي فوق بيقولك فيه كام عملية مستنية. لو عملية اترفضت هتلاقي سببها وزرار «حاول تاني»": "the orange bar at the top tells you how many actions are waiting. If an action was rejected you'll find its reason and a «Try again» button",
 "الاستقبال» تقدر تسجّل الوصول والدخول للدكتور، وتحجز، وتاخد دفع كاش — كله بيتحفظ على الجهاز ويترفع لوحده أول ما النت يرجع": "reception» you can record arrival and going in to the doctor, book, and take cash payments — all saved on the device and uploaded by itself once the internet is back",
-"لمطالبات التعاقدات (النقابات والشركات): كل مطالبة بتتبعت فاتورة إلكترونية باسم جهة التعاقد. التوقيع بيتم بالتوكن على كمبيوتر العيادة": "for contract claims (syndicates and companies): each claim is sent as an e-invoice in the contract party's name. Signing is done with the token on the clinic computer"
+"لمطالبات التعاقدات (النقابات والشركات): كل مطالبة بتتبعت فاتورة إلكترونية باسم جهة التعاقد. التوقيع بيتم بالتوكن على كمبيوتر العيادة": "for contract claims (syndicates and companies): each claim is sent as an e-invoice in the contract party's name. Signing is done with the token on the clinic computer",
+"فاضل": "left",
+"سليم": "healthy"
 };

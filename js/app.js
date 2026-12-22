@@ -3,7 +3,7 @@ import { receptionPage } from './pages/reception.js';
 import { followupPage } from './pages/followup.js';
 import { feedbackButton } from './feedback.js';
 import { applySavedIcon, updateAppIcon } from './appicon.js';
-import { offlineBar, flush, isNetErr, setOffline, offline } from './offline.js';
+import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js';
 import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
@@ -127,7 +127,7 @@ function layout(route, content) {
     h('div', { class: 'sep', style: 'margin-top:20px' }, state.user.email),
     h('a', { href: '#', 'data-notr': '', style: 'color:#d7efec;padding:8px 10px;display:block', onclick: (e) => { e.preventDefault(); setLang(lang() === 'en' ? 'ar' : 'en'); } }, lang() === 'en' ? '🌐 العربية' : '🌐 English'),
     h('a', { href: '#', style: 'color:#d7efec;padding:8px 10px;display:block', onclick: (e) => { e.preventDefault(); changePasswordModal(); } }, '🔑 تغيير كلمة المرور'),
-    h('a', { href: '#', style: 'color:#ffb4a0;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.hash = ''; location.reload(); } }, '⎋ تسجيل الخروج'));
+    h('a', { href: '#', style: 'color:#ffb4a0;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); if (!clearDeviceData()) return; await sb.auth.signOut(); location.hash = ''; location.reload(); } }, '⎋ تسجيل الخروج'));
 
   const clinicSel = state.contexts.length > 1 ? h('select', { style: 'width:auto', onchange: (e) => { localStorage.setItem('clinic', e.target.value); localStorage.removeItem('branch'); location.reload(); } },
     state.contexts.map((c) => h('option', { value: c.clinic_id, selected: c.clinic_id === state.clinic.clinic_id }, c.clinic_name))) : null;
