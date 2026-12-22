@@ -6,7 +6,7 @@
 set -euo pipefail
 FILE=$1; BIN=${2:-/usr/lib/postgresql/17/bin}
 W=$(mktemp -d); chmod 755 "$W"
-as_pg() { if [ "$(id -u)" = 0 ]; then su postgres -s /bin/bash -c "$*"; else "$@"; fi; }
+as_pg() { if [ "$(id -u)" = 0 ]; then su postgres -s /bin/bash -c "$*"; else bash -c "$*"; fi; }
 cleanup() { as_pg "$BIN/pg_ctl" -D "$W/pg/data" stop -m immediate >/dev/null 2>&1 || true; rm -rf "$W"; }
 trap cleanup EXIT
 fail() { echo "::error::Restore test FAILED: $1"; exit 1; }
