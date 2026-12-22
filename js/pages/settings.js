@@ -1,3 +1,4 @@
+import { TIMEZONES, deviceTz } from '../core.js';
 import { etaCard } from './etasettings.js';
 import { updateAppIcon } from '../appicon.js';
 import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js';
@@ -15,8 +16,8 @@ export async function settingsPage() {
     const f = form([{ k: 'display_name', t: 'اسم العيادة الظاهر في الرسائل والفواتير', value: s.display_name || state.clinic.clinic_name },
       { k: 'phone', t: 'تليفون العيادة', value: s.phone }, { k: 'address', t: 'العنوان', full: true, value: s.address },
       { k: 'currency', t: 'العملة', type: 'select', value: s.currency || 'EGP', options: [['EGP', 'جنيه مصري (ج.م)'], ['SAR', 'ريال سعودي (ر.س)'], ['AED', 'درهم إماراتي (د.إ)'], ['KWD', 'دينار كويتي (د.ك)'], ['QAR', 'ريال قطري (ر.ق)'], ['OMR', 'ريال عماني (ر.ع)'], ['BHD', 'دينار بحريني (د.ب)'], ['JOD', 'دينار أردني (د.أ)'], ['USD', 'دولار أمريكي ($)'], ['EUR', 'يورو (€)'], ['GBP', 'جنيه إسترليني (£)']] },
-      { k: 'timezone', t: 'توقيت العيادة', type: 'select', value: s.timezone || 'Africa/Cairo', options: [['Africa/Cairo', 'مصر (القاهرة)'], ['Asia/Riyadh', 'السعودية (الرياض)'], ['Asia/Dubai', 'الإمارات (دبي)'], ['Asia/Kuwait', 'الكويت'], ['Asia/Qatar', 'قطر'], ['Asia/Muscat', 'عُمان'], ['Asia/Bahrain', 'البحرين'], ['Asia/Amman', 'الأردن']] },
-      { k: 'phone_country_code', t: 'كود الدولة لأرقام المرضى (واتساب)', type: 'select', value: s.phone_country_code || '20', options: [['20', 'مصر +20'], ['966', 'السعودية +966'], ['971', 'الإمارات +971'], ['965', 'الكويت +965'], ['974', 'قطر +974'], ['968', 'عُمان +968'], ['973', 'البحرين +973'], ['962', 'الأردن +962']] },
+      { k: 'timezone', t: 'توقيت العيادة', type: 'select', value: s.timezone || 'Africa/Cairo', options: [...TIMEZONES, ...(deviceTz() && !TIMEZONES.some((x) => x[0] === deviceTz()) ? [[deviceTz(), deviceTz() + ' (توقيت جهازك)']] : []), ...(s.timezone && !TIMEZONES.some((x) => x[0] === s.timezone) && s.timezone !== deviceTz() ? [[s.timezone, s.timezone]] : [])] },
+      { k: 'phone_country_code', t: 'كود الدولة لأرقام المرضى (واتساب)', type: 'select', value: s.phone_country_code || '20', options: [['20', 'مصر +20'], ['966', 'السعودية +966'], ['971', 'الإمارات +971'], ['965', 'الكويت +965'], ['974', 'قطر +974'], ['968', 'عُمان +968'], ['973', 'البحرين +973'], ['962', 'الأردن +962'], ['964', 'العراق +964'], ['961', 'لبنان +961'], ['963', 'سوريا +963'], ['970', 'فلسطين +970'], ['218', 'ليبيا +218'], ['216', 'تونس +216'], ['213', 'الجزائر +213'], ['212', 'المغرب +212'], ['249', 'السودان +249'], ['967', 'اليمن +967'], ['90', 'تركيا +90'], ['44', 'بريطانيا +44'], ['49', 'ألمانيا +49'], ['33', 'فرنسا +33'], ['1', 'أمريكا / كندا +1'], ['61', 'أستراليا +61']] },
       { k: 'default_appointment_minutes', t: 'مدة الموعد الافتراضية (دقيقة)', type: 'number', value: s.default_appointment_minutes },
       { k: 'reminders_enabled', t: 'تفعيل تذكير المواعيد', type: 'checkbox', value: s.reminders_enabled },
       { k: 'reminder_hours', t: 'التذكير قبل الموعد بـ (ساعات، افصل بفاصلة)', value: (s.reminder_hours || []).join(',') }]);

@@ -107,6 +107,7 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'invalid timezone': 'التوقيت ده مش معروف',
   'later day already closed': 'فيه يوم بعده اتقفل قبل كده — مينفعش تقفل يوم قديم بعده',
   'eta not enabled': 'الفاتورة الإلكترونية مش مفعّلة — فعّلها من الإعدادات',
   'eta settings incomplete': 'بيانات الممول ناقصة في إعدادات الفاتورة الإلكترونية (الرقم الضريبي والنشاط والعنوان)',
@@ -224,9 +225,18 @@ export async function run(fn, okMsg) {
 
 /* ---------- formatting ---------- */
 export const money = (v) => (v == null ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + currencyLabel());
-export const dt = (v) => (v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-export const d = (v) => (v ? new Date(v).toLocaleDateString('ar-EG', { dateStyle: 'medium' }) : '—');
-export const tm = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
+/* times are shown in the clinic's own time zone (Settings ← clinic details), whatever device is looking */
+const safeTz = () => { try { new Intl.DateTimeFormat('en', { timeZone: tz() }); return tz(); } catch { return undefined; } };
+export const dt = (v) => (v ? new Date(v).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: safeTz() }) : '—');
+export const d = (v) => (v ? new Date(v).toLocaleDateString('ar-EG', { dateStyle: 'medium', timeZone: /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? 'UTC' : safeTz() }) : '—');
+export const tm = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: safeTz() }) : '');
+export const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+export const TIMEZONES = [['Africa/Cairo', 'مصر (القاهرة)'], ['Asia/Riyadh', 'السعودية (الرياض)'], ['Asia/Dubai', 'الإمارات (دبي)'], ['Asia/Kuwait', 'الكويت'], ['Asia/Qatar', 'قطر'],
+  ['Asia/Muscat', 'عُمان'], ['Asia/Bahrain', 'البحرين'], ['Asia/Amman', 'الأردن'], ['Asia/Baghdad', 'العراق'], ['Asia/Beirut', 'لبنان'], ['Asia/Damascus', 'سوريا'],
+  ['Asia/Gaza', 'فلسطين'], ['Africa/Tripoli', 'ليبيا'], ['Africa/Tunis', 'تونس'], ['Africa/Algiers', 'الجزائر'], ['Africa/Casablanca', 'المغرب'], ['Africa/Khartoum', 'السودان'],
+  ['Asia/Aden', 'اليمن'], ['Europe/Istanbul', 'تركيا'], ['Europe/London', 'بريطانيا'], ['Europe/Berlin', 'ألمانيا'], ['Europe/Paris', 'فرنسا'], ['America/New_York', 'أمريكا (نيويورك)'],
+  ['America/Chicago', 'أمريكا (شيكاغو)'], ['America/Los_Angeles', 'أمريكا (لوس أنجلوس)'], ['America/Toronto', 'كندا (تورونتو)'], ['Australia/Sydney', 'أستراليا (سيدني)']];
+export const tzLabel = (z) => (TIMEZONES.find((x) => x[0] === z) || [z, z])[1];
 /** the calendar day in the clinic's own time zone (not UTC), as YYYY-MM-DD */
 export const dayISO = (date = new Date()) => new Date(date).toLocaleDateString('en-CA', { timeZone: tz() });
 export const today = () => dayISO();

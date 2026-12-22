@@ -4,7 +4,7 @@ import { followupPage } from './pages/followup.js';
 import { feedbackButton } from './feedback.js';
 import { applySavedIcon, updateAppIcon } from './appicon.js';
 import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js';
-import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang } from './core.js';
+import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientPage } from './pages/patients.js';
@@ -113,6 +113,25 @@ async function loadAnnouncements() {
     h('b', {}, '📣 ' + a.title + ': '), a.body, ' ', h('a', { href: '#', style: 'float:left', onclick: (e) => { e.preventDefault(); localStorage.setItem('ann_hidden', JSON.stringify([...hidden, a.id])); loadAnnouncements(); } }, '✕'))));
 }
 
+/* the clinic's time zone differs from this device's: offer to use the device's (owner / deputy only, once per zone) */
+function tzHint() {
+  const dz = deviceTz(), cz = state.settings?.timezone || 'Africa/Cairo';
+  if (!dz || dz === cz || !['owner', 'deputy_owner'].includes(state.clinic.role) || localStorage.getItem('tz_hint_off') === dz || offline()) return null;
+  // the same offset (e.g. Asia/Riyadh vs Asia/Kuwait) makes no difference
+  const off = (z) => { try { return new Date().toLocaleString('en-US', { timeZone: z, hour: 'numeric', hour12: false, minute: 'numeric' }); } catch { return z; } };
+  if (off(dz) === off(cz)) return null;
+  const box = h('div', { class: 'alert', style: 'background:#eff6ff;color:#1e40af' },
+    h('b', {}, '🕐 '), `توقيت العيادة «${tzLabel(cz)}» بس جهازك على «${tzLabel(dz)}». المواعيد وتقفيل اليوم والتقارير بتمشي بتوقيت العيادة.`, ' ',
+    h('button', { class: 'btn sm primary', onclick: async () => {
+      try {
+        await q(sb.from('clinicos_clinic_settings').update({ timezone: dz }).eq('clinic_id', state.clinic.clinic_id));
+        state.settings.timezone = dz; toast('اتغيّر توقيت العيادة لـ ' + tzLabel(dz)); box.remove();
+      } catch (e) { toast(errText(e), true); }
+    } }, 'خلّي توقيت العيادة زي جهازي'), ' ',
+    h('button', { class: 'btn sm', onclick: () => { localStorage.setItem('tz_hint_off', dz); box.remove(); } }, 'لأ، سيبه'));
+  return box;
+}
+
 function layout(route, content) {
   const nav = h('nav', { class: 'nav' });
   let pendingSep = null;
@@ -141,7 +160,7 @@ function layout(route, content) {
     !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
     (() => { const left = Math.ceil((new Date(state.clinic.subscription?.expires_at) - Date.now()) / 864e5);
       return writable() && left <= 7 && ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'alert' }, `⏰ اشتراكك ينتهي خلال ${left} يوم (${d(state.clinic.subscription.expires_at)}) — `, h('a', { href: '#/subscription' }, 'جدّد الآن')) : null; })(),
-    offlineBar(), announceBox, content);
+    offlineBar(), tzHint(), announceBox, content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   sidebar.addEventListener('click', (e) => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
   return h('div', { class: 'layout' }, sidebar, main, feedbackButton());
