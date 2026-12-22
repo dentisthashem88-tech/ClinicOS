@@ -5,6 +5,81 @@ import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
+/* ---------- language: Arabic (default) or English ----------
+ * The screens are written in Arabic. In English mode every Arabic phrase that appears on screen is swapped for its
+ * English text from js/i18n/en.js (a watcher translates text as it is drawn), the page turns left-to-right, and
+ * numbers and dates use English digits. What people type (names, notes) is never changed. */
+export const lang = () => (localStorage.getItem('lang') === 'en' ? 'en' : 'ar');
+export function setLang(l) { localStorage.setItem('lang', l); location.reload(); }
+let DICT = null; const memo = new Map();
+const RUN = /[\u0600-\u06FF«(][\u0600-\u06FF\u064B-\u065F\s«»،؛؟:.,()/!\-–—+%'"]*/g;
+const EDGE = " \t\n\r:.,،(—–-/!+%'\"";
+const isEdge = (c) => EDGE.includes(c) || /\s/.test(c);
+export function tr(s) {
+  if (!DICT || typeof s !== 'string' || !/[\u0600-\u06FF]/.test(s)) return s;
+  const hit = memo.get(s); if (hit !== undefined) return hit;
+  let out = s.replace(RUN, (m) => {
+    let a = 0, b = m.length; while (a < b && isEdge(m[a])) a++; while (b > a && isEdge(m[b - 1])) b--;
+    const k = m.slice(a, b); const t = DICT[k] ?? trPieces(k); return t == null ? m : m.slice(0, a) + t + m.slice(b);
+  });
+  out = out.replace(/«/g, '“').replace(/»/g, '”').replace(/،/g, ',').replace(/؟/g, '?').replace(/؛/g, ';');
+  out = out.replace(/^(\s*[^\w\s]*\s*)([a-z])/, (m, p, c) => p + c.toUpperCase());
+  if (memo.size > 20000) memo.clear();
+  memo.set(s, out); return out;
+}
+/* a phrase built from pieces (e.g. "label: value"): translate each piece, then known word groups (longest first) */
+const SEP = /(\s*[:،,—–()«»/]+\s*)/;
+function trWords(k) {
+  const w = k.split(/\s+/); const out = []; let hit = false;
+  for (let i = 0; i < w.length;) {
+    let done = false;
+    for (let j = Math.min(w.length, i + 8); j > i; j--) { const t = DICT[w.slice(i, j).join(' ')]; if (t != null && t !== '') { out.push(t); i = j; done = hit = true; break; } }
+    if (!done) { if (/[\u0600-\u06FF]/.test(w[i])) return null; out.push(w[i++]); } // only when every Arabic word is known (names stay as typed)
+  }
+  return hit ? out.join(' ') : null;
+}
+function trPieces(k) {
+  const parts = k.split(SEP); let hit = false;
+  const out = parts.map((p, i) => { if (i % 2) return p; const q = p.trim(); if (!q) return p; const t = DICT[q] ?? trWords(q); if (t == null) return p; hit = true; return p.replace(q, t); });
+  return hit ? out.join('') : null;
+}
+export const trHTML = (html) => (DICT ? String(html).replace(/(^|>)([^<]+)/g, (m, a, t) => a + tr(t)) : html);
+const SKIP = 'textarea,[contenteditable],[data-notr],script,style';
+const ATTRS = ['placeholder', 'title', 'aria-label'];
+function trTree(n) {
+  if (n.nodeType === 3) {
+    const p = n.parentElement; if (!p || p.closest(SKIP)) return;
+    const t = tr(n.data); if (t !== n.data) n.data = t; return;
+  }
+  if (n.nodeType !== 1 || n.closest?.('[data-notr],script,style')) return;
+  for (const el of [n, ...n.querySelectorAll('[placeholder],[title],[aria-label]')]) for (const a of ATTRS) {
+    const v = el.getAttribute?.(a); if (v && /[\u0600-\u06FF]/.test(v)) { const t = tr(v); if (t !== v) el.setAttribute(a, t); }
+  }
+  if (n.matches?.(SKIP)) return;
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+  for (let x = w.nextNode(); x; x = w.nextNode()) { const p = x.parentElement; if (p && !p.closest(SKIP)) { const t = tr(x.data); if (t !== x.data) x.data = t; } }
+}
+export const i18nReady = (async () => {
+  if (lang() !== 'en') return;
+  try { DICT = (await import('./i18n/en.js')).default; } catch { return; }
+  const de = document.documentElement; de.lang = 'en'; de.dir = 'ltr'; de.classList.add('lang-en');
+  // English digits and month names everywhere the screens format numbers and dates
+  for (const [P, m] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString'], [Date.prototype, 'toLocaleTimeString']]) {
+    const o = P[m]; P[m] = function (loc, ...r) { return o.call(this, loc === 'ar-EG' || loc === 'ar' ? 'en-GB' : loc, ...r); };
+  }
+  const run = () => { trTree(document.body); if (/[\u0600-\u06FF]/.test(document.title)) document.title = tr(document.title); };
+  new MutationObserver((list) => {
+    for (const r of list) {
+      if (r.type === 'characterData') trTree(r.target);
+      else if (r.type === 'attributes') trTree(r.target);
+      else for (const n of r.addedNodes) trTree(n);
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  if (document.body) run(); else document.addEventListener('DOMContentLoaded', run);
+  const origConfirm = window.confirm.bind(window), origAlert = window.alert.bind(window), origPrompt = window.prompt.bind(window);
+  window.confirm = (m) => origConfirm(tr(String(m))); window.alert = (m) => origAlert(tr(String(m))); window.prompt = (m, d) => origPrompt(tr(String(m)), d);
+})();
+
 /* ignore null/false children so conditional UI pieces never render the word "null" */
 for (const m of ['replaceChildren', 'append', 'prepend']) {
   const orig = Element.prototype[m];
@@ -16,8 +91,8 @@ export const state = { user: null, contexts: [], clinic: null, branch: null, set
 /* per-clinic locale (Settings ← بيانات العيادة): currency, time zone, phone country code */
 export const CUR = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', OMR: 'ر.ع', BHD: 'د.ب', JOD: 'د.أ', USD: '$', EUR: '€', GBP: '£' };
 export const CUR_NAME = { EGP: 'جنيه مصري', USD: 'دولار أمريكي', EUR: 'يورو', SAR: 'ريال سعودي', AED: 'درهم إماراتي', GBP: 'جنيه إسترليني', KWD: 'دينار كويتي', QAR: 'ريال قطري', OMR: 'ريال عماني', BHD: 'دينار بحريني', JOD: 'دينار أردني' };
-export const fxMoney = (v, cur) => Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + (CUR[cur] || cur);
-export const currencyLabel = () => CUR[state.settings?.currency] || state.settings?.currency || CURRENCY;
+export const fxMoney = (v, cur) => Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ' + (lang() === 'en' ? cur : CUR[cur] || cur);
+export const currencyLabel = () => (lang() === 'en' ? (state.settings?.currency || 'EGP') : CUR[state.settings?.currency] || state.settings?.currency || CURRENCY);
 export const tz = () => state.settings?.timezone || 'Africa/Cairo';
 export const countryCode = () => String(state.settings?.phone_country_code || '20').replace(/[^0-9]/g, '') || '20';
 export const can = (perm) => !!state.clinic && (state.clinic.role === 'owner' || (state.clinic.permissions || []).includes(perm));
@@ -317,16 +392,17 @@ export async function printDoc(title, bodyHtml) {
   // open the window synchronously (inside the tap) — iPhone Safari blocks windows opened after an await
   const w = window.open('', '_blank');
   if (!w) { toast('المتصفح منع فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة', true); return; }
-  w.document.write('<html dir="rtl"><body style="font-family:Tahoma,sans-serif;padding:40px;color:#555">جارِ تجهيز الطباعة…</body></html>');
+  w.document.write(`<html dir="${lang() === 'en' ? 'ltr' : 'rtl'}"><body style="font-family:Tahoma,sans-serif;padding:40px;color:#555">${tr('جارِ تجهيز الطباعة…')}</body></html>`);
   const s = (await q(sb.from('clinicos_clinic_settings').select('display_name,phone,address,logo_data').eq('clinic_id', state.clinic.clinic_id)).catch(() => []))[0] || {};
   w.document.open();
-  w.document.write(`<html dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+  bodyHtml = trHTML(bodyHtml); title = tr(title);
+  w.document.write(`<html dir="${lang() === 'en' ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
   body{font-family:Cairo,Arial,sans-serif;padding:28px;color:#1f2933}header{display:flex;align-items:center;gap:16px;border-bottom:3px solid #0f766e;padding-bottom:12px;margin-bottom:18px}
   header img{max-height:80px;max-width:160px}header h1{margin:0;color:#0f766e;font-size:24px}header p{margin:2px 0;color:#555;font-size:13px}
-  table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:right}th{background:#f3f6f8}
+  table{width:100%;border-collapse:collapse;margin:10px 0}td,th{border:1px solid #ccc;padding:6px 8px;text-align:start}th{background:#f3f6f8}
   footer{margin-top:40px;font-size:12px;color:#888;border-top:1px solid #ddd;padding-top:8px}pre{font-family:inherit;font-size:17px;white-space:pre-wrap}</style></head><body>
   <header>${s.logo_data ? `<img src="${esc(s.logo_data)}">` : ''}<div><h1>${esc(s.display_name || state.clinic.clinic_name)}</h1>${s.phone ? `<p>☎ ${esc(s.phone)}</p>` : ''}${s.address ? `<p>${esc(s.address)}</p>` : ''}</div></header>
-  ${bodyHtml}<footer>${esc(state.branch?.name || '')} — طُبع في ${new Date().toLocaleString('ar-EG')}</footer></body></html>`);
+  ${bodyHtml}<footer>${esc(state.branch?.name || '')} — ${tr('طُبع في')} ${new Date().toLocaleString('ar-EG')}</footer></body></html>`);
   w.document.close(); setTimeout(() => w.print(), 400);
 }
 

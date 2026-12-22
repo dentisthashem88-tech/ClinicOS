@@ -1,4 +1,4 @@
-import { sb, h, rpc, toast, errText, form, formData, d } from '../core.js';
+import { sb, h, rpc, toast, errText, form, formData, d, lang, setLang } from '../core.js';
 import { LEGAL_VERSION } from '../legal.js';
 
 // Links carry the code: ?code=XXXX-XXXX-XXXX (registration from the platform) or ?join=XXXX-XXXX (clinic join code).
@@ -49,7 +49,7 @@ export function loginPage() {
       h('div', { class: 'muted', style: 'text-align:center;margin-top:16px;font-size:13px' }, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام'), ' · ', h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية')));
   };
   draw();
-  return h('div', { class: 'auth' }, box);
+  return h('div', { class: 'auth' }, box, langSwitch());
 }
 
 const REASON = { invalid: 'الكود غير صحيح', used: 'هذا الكود استُخدم من قبل', revoked: 'هذا الكود ملغي', expired: 'انتهت صلاحية هذا الكود', wrong_email: 'هذا الكود مخصص لبريد إلكتروني آخر' };
@@ -127,3 +127,6 @@ export async function acceptInvitationFromUrl(token) {
   } catch (e) { toast(errText(e), true); }
   location.hash = '#/dashboard';
 }
+
+const langSwitch = () => h('div', { style: 'text-align:center;margin-top:12px' }, h('a', { href: '#', 'data-notr': '', style: 'color:#0f766e;font-weight:600',
+  onclick: (e) => { e.preventDefault(); setLang(lang() === 'en' ? 'ar' : 'en'); } }, lang() === 'en' ? '🌐 العربية' : '🌐 English'));

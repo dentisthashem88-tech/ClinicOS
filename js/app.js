@@ -4,7 +4,7 @@ import { followupPage } from './pages/followup.js';
 import { feedbackButton } from './feedback.js';
 import { applySavedIcon, updateAppIcon } from './appicon.js';
 import { offlineBar, flush, isNetErr, setOffline, offline } from './offline.js';
-import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal } from './core.js';
+import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang } from './core.js';
 import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
 import { dashboardPage } from './pages/dashboard.js';
 import { patientsPage, patientPage } from './pages/patients.js';
@@ -125,6 +125,7 @@ function layout(route, content) {
   const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'brand' }, state.clinic.product?.name || 'ClinicOS', h('small', {}, state.clinic.clinic_name)), nav,
     state.platformRole ? h('a', { href: 'admin.html', style: 'color:#fde68a;padding:8px 10px;display:block;margin-top:12px' }, '🌐 لوحة إدارة المنصة') : null,
     h('div', { class: 'sep', style: 'margin-top:20px' }, state.user.email),
+    h('a', { href: '#', 'data-notr': '', style: 'color:#d7efec;padding:8px 10px;display:block', onclick: (e) => { e.preventDefault(); setLang(lang() === 'en' ? 'ar' : 'en'); } }, lang() === 'en' ? '🌐 العربية' : '🌐 English'),
     h('a', { href: '#', style: 'color:#d7efec;padding:8px 10px;display:block', onclick: (e) => { e.preventDefault(); changePasswordModal(); } }, '🔑 تغيير كلمة المرور'),
     h('a', { href: '#', style: 'color:#ffb4a0;padding:8px 10px;display:block', onclick: async (e) => { e.preventDefault(); await sb.auth.signOut(); location.hash = ''; location.reload(); } }, '⎋ تسجيل الخروج'));
 
@@ -188,4 +189,4 @@ sb.auth.onAuthStateChange((ev) => {
   // reset-password link: open the new-password window once the page has drawn
   if (ev === 'PASSWORD_RECOVERY') { state.pendingRecovery = true; setTimeout(() => { if (state.pendingRecovery && state.user) { state.pendingRecovery = false; changePasswordModal(); toast('اكتب كلمة المرور الجديدة'); } }, 1500); }
   if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') { state.contexts = []; state.clinic = null; clearCache(); render(); } });
-render().catch((e) => toast(errText(e), true));
+i18nReady.then(() => render()).catch((e) => toast(errText(e), true));
