@@ -36,7 +36,7 @@
     const h = (t, a = {}, ...c) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v); } for (const x of c.flat()) if (x != null && x !== false) e.append(x instanceof Node ? x : document.createTextNode(String(x))); return e; };
     const toast = (m, err) => { const t = h('div', { class: 'toast' + (err ? ' err' : '') }, m); document.getElementById('toasts').append(t); setTimeout(() => t.remove(), 5000); };
     const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; };
-    const ERR = { 'slot not available': 'هذا الموعد لم يعد متاحًا، اختر موعدًا آخر', 'invalid phone': 'رقم الموبايل غير صحيح', 'too many pending': 'لديك طلبات حجز قيد المراجعة بالفعل', 'busy': 'الضغط كبير الآن، حاول بعد قليل', 'booking unavailable': 'الحجز الأونلاين غير متاح حاليًا' };
+    const ERR = { 'slot not available': 'هذا الموعد لم يعد متاحًا، اختر موعدًا آخر', 'invalid phone': 'رقم الموبايل غير صحيح', 'too many pending': 'لديك طلبات حجز قيد المراجعة بالفعل', 'busy': 'الضغط كبير الآن، حاول بعد قليل', 'booking unavailable': 'الحجز الأونلاين غير متاح حاليًا', 'already booked this day': 'الرقم ده عليه حجز في نفس اليوم بالفعل — لو عايز تغيّر الميعاد كلّم العيادة', 'too fast': 'استنى ثانية وجرّب تاني' };
     const errText = (e) => { const m = e?.message || ''; for (const k in ERR) if (m.includes(k)) return ERR[k]; return 'حدث خطأ، حاول مرة أخرى'; };
     const DAYN = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     const iso = (d) => d.toLocaleDateString('en-CA');
@@ -85,7 +85,10 @@
           if (!sel.date) { sel.date = iso(d); el.classList.add('sel'); }
         }
       };
-      const name = h('input', { placeholder: 'الاسم بالكامل' }), phone = h('input', { type: 'tel', placeholder: '01xxxxxxxxx', style: 'direction:ltr' }), notes = h('textarea', { placeholder: 'محتاج إيه؟ اكتب ملحوظة للدكتور (اختياري)' });
+      const openedAt = Date.now();
+      // hidden trap field: people never see it, bots fill it
+      const hp = h('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true', style: 'position:absolute;left:-9999px;width:1px;height:1px;opacity:0' });
+      const name = h('input', { placeholder: 'الاسم بالكامل', autocomplete: 'name' }), phone = h('input', { type: 'tel', inputmode: 'tel', required: 'required', placeholder: 'رقم الموبايل (مطلوب) 01xxxxxxxxx', autocomplete: 'tel', style: 'direction:ltr' }), notes = h('textarea', { placeholder: 'محتاج إيه؟ اكتب ملحوظة للدكتور (اختياري)' });
       const consent = h('input', { type: 'checkbox', style: 'width:auto;margin-top:5px;flex:0 0 auto' });
       const consentBox = h('label', { style: 'display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:10px 0;cursor:pointer' }, consent,
         h('span', {}, 'أوافق على أن تحفظ ', h('b', {}, info.name), ' بياناتي الشخصية والصحية إلكترونيًا لتقديم الخدمة الطبية والتواصل معي بخصوص مواعيدي، وفق ',
@@ -93,11 +96,12 @@
       const submit = h('button', { class: 'btn primary', style: 'width:100%;justify-content:center;padding:12px;font-size:17px', onclick: async () => {
         if (!sel.time) return toast('اختر موعدًا', true);
         if (name.value.trim().length < 2) return toast('اكتب اسمك', true);
+        if (!phone.value.trim()) return toast('اكتب رقم موبايلك — مطلوب عشان العيادة تأكد معاك', true);
         if (!/^\+?[0-9]{8,15}$/.test(phone.value.replace(/[\s-]/g, ''))) return toast('رقم الموبايل غير صحيح', true);
         if (!consent.checked) return toast('يرجى الموافقة على حفظ بياناتك لإتمام الحجز', true);
         submit.disabled = true;
         try {
-          const r = await rpc('clinicos_public_book', { p_slug: slug, p_branch: sel.branch, p_name: name.value.trim(), p_phone: phone.value.replace(/[\s-]/g, ''), p_date: sel.date, p_time: sel.time, p_service: null, p_notes: notes.value.trim() || null, p_consent: consent.checked, p_doctor: sel.doctor || null });
+          const r = await rpc('clinicos_public_book', { p_slug: slug, p_branch: sel.branch, p_name: name.value.trim(), p_phone: phone.value.replace(/[\s-]/g, ''), p_date: sel.date, p_time: sel.time, p_service: null, p_notes: notes.value.trim() || null, p_consent: consent.checked, p_doctor: sel.doctor || null, p_hp: hp.value, p_elapsed: Date.now() - openedAt });
           app.replaceChildren(head, h('div', { class: 'card done' }, h('div', { class: 'big' }, '✅'), h('h2', {}, 'تم استلام طلب الحجز'),
             h('p', {}, 'رقم الطلب: ', h('b', {}, '#' + r.ref)), h('p', {}, new Date(r.starts_at).toLocaleString('ar-EG', { dateStyle: 'full', timeStyle: 'short' })), r.doctor ? h('p', {}, '👨‍⚕️ مع ', h('b', {}, r.doctor)) : h('p', {}, '🩺 كشف مع أول طبيب متاح'),
             h('p', { class: 'muted' }, 'ستتواصل معك العيادة لتأكيد الموعد. سيصلك تذكير قبل الموعد.'),
@@ -107,7 +111,7 @@
       form.append(
         info.branches.length > 1 ? h('div', { class: 'step' }, h('b', {}, 'الفرع'), h('select', { onchange: (e) => { sel.branch = e.target.value; drawDocs(); drawDays(); loadSlots(); } }, info.branches.map((b) => h('option', { value: b.id }, b.name)))) : null,
         docBox, h('div', { class: 'step' }, h('b', {}, 'اليوم'), daysBox), h('div', { class: 'step' }, h('b', {}, 'الوقت'), slotsBox),
-        h('div', { class: 'step' }, h('b', {}, 'بياناتك'), h('div', { style: 'display:grid;gap:8px' }, name, phone, notes)),
+        h('div', { class: 'step' }, h('b', {}, 'بياناتك'), h('div', { style: 'display:grid;gap:8px;position:relative' }, name, phone, hp, notes, h('small', { class: 'muted' }, 'مسموح بحجز واحد لكل رقم في اليوم.'))),
         info.note ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, info.note) : null, consentBox, submit);
       app.replaceChildren(head, form, h('p', { class: 'muted', style: 'text-align:center;font-size:12px' }, 'مدعوم بواسطة ClinicOS · ', h('a', { href: 'privacy.html', target: '_blank' }, 'الخصوصية')));
       drawDocs(); drawDays(); if (!sel.branch) return; if (sel.date) loadSlots(); else slotsBox.replaceChildren(h('span', { class: 'muted' }, 'لا توجد مواعيد متاحة حاليًا'));
