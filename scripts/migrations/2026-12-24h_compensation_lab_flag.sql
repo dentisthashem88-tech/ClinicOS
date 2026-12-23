@@ -1,0 +1,1 @@
+-- see production migration 2026_12_24h_compensation_lab_flag (clinicos_set_compensation_lab)

@@ -158,8 +158,10 @@ export async function hrPage() {
     const isOwner = state.clinic.role === 'owner';
     const setComp = (u) => { const cur = comps.find((x) => x.user_id === u && x.branch_id === b) || {};
       formModal('عمولة ' + name(u) + ' في ' + state.branch.name, [{ k: 'model', t: 'طريقة الحساب', type: 'select', value: cur.model || 'percent', options: Object.entries(MODEL) },
-        { k: 'pct', t: 'النسبة % من قيمة الخدمة', type: 'number', value: cur.percentage ?? 30, step: 'any' }, { k: 'fixed', t: 'مبلغ ثابت لكل خدمة', type: 'number', value: cur.fixed_amount ?? 0, step: 'any' }],
-        async (v) => { await rpc('clinicos_set_compensation', { p_clinic: c, p_branch: b, p_user: u, p_model: v.model, p_percentage: +v.pct || 0, p_fixed: +v.fixed || 0 }); toast('تم الحفظ'); draw(); }); };
+        { k: 'pct', t: 'النسبة % من قيمة الخدمة', type: 'number', value: cur.percentage ?? 30, step: 'any' }, { k: 'fixed', t: 'مبلغ ثابت لكل خدمة', type: 'number', value: cur.fixed_amount ?? 0, step: 'any' },
+        { k: 'lab', t: '🦷 احسب النسبة بعد خصم تكلفة المعمل (تكلفة طلب المعمل المربوط بالخدمة، أو تكلفة المعمل المسجلة في الخدمة)', type: 'checkbox', full: true, value: !!cur.deduct_lab }],
+        async (v) => { await rpc('clinicos_set_compensation', { p_clinic: c, p_branch: b, p_user: u, p_model: v.model, p_percentage: +v.pct || 0, p_fixed: +v.fixed || 0 });
+          await rpc('clinicos_set_compensation_lab', { p_clinic: c, p_branch: b, p_user: u, p_deduct: !!v.lab }); toast('تم الحفظ'); draw(); }); };
     const unpaid = {}; earns.filter((e) => !e.paid_at).forEach((e) => { unpaid[e.doctor_id] = (unpaid[e.doctor_id] || 0) + +e.amount; });
     const record = async () => {
       const done = new Set(earns.map((e) => e.invoice_item_id));
@@ -205,6 +207,7 @@ export async function hrPage() {
       table([{ t: 'الطبيب', f: (m) => m.full_name || m.email }, { t: 'الطريقة', f: (m) => MODEL[comps.find((x) => x.user_id === m.user_id && x.branch_id === b)?.model] || 'غير محدد' },
         { t: 'النسبة', f: (m) => { const x = comps.find((y) => y.user_id === m.user_id && y.branch_id === b); return x ? x.percentage + '%' : '—'; } },
         { t: 'ثابت', f: (m) => money(comps.find((y) => y.user_id === m.user_id && y.branch_id === b)?.fixed_amount) },
+        { t: 'بعد المعمل', f: (m) => comps.find((y) => y.user_id === m.user_id && y.branch_id === b)?.deduct_lab ? '✔' : '—' },
         { t: 'مستحق غير مصروف', f: (m) => h('b', {}, money(unpaid[m.user_id] || 0)) },
         { t: '', f: (m) => isOwner ? h('button', { class: 'btn sm', onclick: () => setComp(m.user_id) }, 'ضبط') : '' }], docs, 'لا يوجد أطباء — أضفهم من المستخدمين والصلاحيات'),
       h('div', { class: 'row', style: 'margin:14px 0 6px' }, h('h3', { style: 'margin:0' }, 'سجل العمولات'), h('span', { class: 'spacer' }), isOwner ? h('button', { class: 'btn primary', onclick: record }, '＋ تسجيل عمولة عن خدمة مدفوعة') : null),
