@@ -32,6 +32,7 @@ export async function pricingPage() {
       { k: 'equipment_investment', t: 'إجمالي ثمن الأجهزة والتجهيزات (للإهلاك)', type: 'number', value: ps.equipment_investment ?? 0 },
       { k: 'depreciation_years', t: 'تُستهلك على كام سنة', type: 'number', value: ps.depreciation_years ?? 5 },
       { k: 'auto_reprice', t: '🔄 حدّث أسعار الخدمات تلقائيًا لما سعر خامة يتغير أو أعدّل خامات خدمة (الأسعار اليدوية مش بتتغير)', type: 'checkbox', full: true, value: !!ps.auto_reprice },
+      { k: 'auto_consume', t: '📦 اخصم خامات الخدمة من المخزن تلقائيًا لما الفاتورة تتصدر (من العيادة الأول، والأقدم صلاحية، ومش بيصرف منتهي)', type: 'checkbox', full: true, value: ps.auto_consume !== false },
     ]);
     const noRecipe = rows.filter((r) => !r.materials_count).length;
     // services list: search, groups, multi-select with bulk actions (Arabic letters normalized: أ/إ/آ=ا، ة=ه، ى=ي)
@@ -132,7 +133,7 @@ export async function pricingPage() {
           const v = formData(f);
           await q(sb.from('clinicos_pricing_settings').update({ monthly_capacity_hours: +v.monthly_capacity_hours, target_margin_percent: +v.target_margin_percent, doctor_share_percent: +v.doctor_share_percent,
             overhead_months: +v.overhead_months, manual_monthly_overhead: v.manual_monthly_overhead === '' ? null : +v.manual_monthly_overhead,
-            equipment_investment: +v.equipment_investment || 0, depreciation_years: +v.depreciation_years || 5, auto_reprice: !!v.auto_reprice }).eq('branch_id', b));
+            equipment_investment: +v.equipment_investment || 0, depreciation_years: +v.depreciation_years || 5, auto_reprice: !!v.auto_reprice, auto_consume: !!v.auto_consume }).eq('branch_id', b));
           draw();
         }, 'تم الحفظ') }, 'حفظ وإعادة الحساب')),
       h('div', { class: 'card' },
