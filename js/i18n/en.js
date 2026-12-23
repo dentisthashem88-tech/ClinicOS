@@ -34,7 +34,7 @@ export default {
 "حجز": "booking",
 "حذف": "delete",
 "حشو": "filling",
-"حفظ": "save",
+"حفظ": "Save",
 "خدي": "take",
 "خصم": "discount",
 "خطأ": "error",
@@ -2968,5 +2968,15 @@ export default {
 "ابحث عن خدمة بالاسم…": "Search services by name…",
 "مفيش خدمة بالاسم ده": "No service with that name",
 "— اختار الطبيب —": "— Choose doctor —",
-"اختار الطبيب — كل موعد لازم يبقى على طبيب عشان يظهر عنده": "Choose a doctor — every appointment must belong to a doctor so it shows on their schedule"
+"اختار الطبيب — كل موعد لازم يبقى على طبيب عشان يظهر عنده": "Choose a doctor — every appointment must belong to a doctor so it shows on their schedule",
+"📁 حطها في مجموعة": "📁 Put in group",
+"٪ زوّد / قلّل السعر": "% Raise / lower price",
+"✏️ سعر واحد للكل": "✏️ One price for all",
+"✕ إلغاء الاختيار": "✕ Clear selection",
+"بدون مجموعة": "No group",
+"المجموعة (اختياري)": "Group (optional)",
+"اختار الكل": "Select all",
+"قرّب السعر لأقرب": "Round price to nearest",
+"تطبيق": "Apply",
+"جنيه": "EGP"
 };
