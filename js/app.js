@@ -1,33 +1,33 @@
-import { cashPage } from './pages/cash.js';
-import { receptionPage } from './pages/reception.js';
-import { followupPage } from './pages/followup.js';
-import { feedbackButton } from './feedback.js';
-import { applySavedIcon, updateAppIcon } from './appicon.js';
-import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js';
-import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel } from './core.js';
-import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js';
-import { dashboardPage } from './pages/dashboard.js';
-import { patientsPage, patientPage } from './pages/patients.js';
-import { appointmentsPage } from './pages/appointments.js';
-import { billingPage, invoicePage } from './pages/billing.js';
-import { insurancePage } from './pages/insurance.js';
-import { labPage } from './pages/lab.js';
-import { inventoryPage } from './pages/inventory.js';
-import { expensesPage } from './pages/expenses.js';
-import { pricingPage } from './pages/pricing.js';
-import { packagesPage } from './pages/derma.js';
-import { hrPage } from './pages/hr.js';
-import { checkinPage } from './pages/attendance.js';
-import { myEarningsPage } from './pages/earnings.js';
-import { bell } from './notify.js';
-import { guidePage } from './pages/guide.js';
+import { cashPage } from './pages/cash.js?v=8defb3c-2612240121';
+import { receptionPage } from './pages/reception.js?v=8defb3c-2612240121';
+import { followupPage } from './pages/followup.js?v=8defb3c-2612240121';
+import { feedbackButton } from './feedback.js?v=8defb3c-2612240121';
+import { applySavedIcon, updateAppIcon } from './appicon.js?v=8defb3c-2612240121';
+import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js?v=8defb3c-2612240121';
+import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel, APP_VERSION } from './core.js?v=8defb3c-2612240121';
+import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js?v=8defb3c-2612240121';
+import { dashboardPage } from './pages/dashboard.js?v=8defb3c-2612240121';
+import { patientsPage, patientPage } from './pages/patients.js?v=8defb3c-2612240121';
+import { appointmentsPage } from './pages/appointments.js?v=8defb3c-2612240121';
+import { billingPage, invoicePage } from './pages/billing.js?v=8defb3c-2612240121';
+import { insurancePage } from './pages/insurance.js?v=8defb3c-2612240121';
+import { labPage } from './pages/lab.js?v=8defb3c-2612240121';
+import { inventoryPage } from './pages/inventory.js?v=8defb3c-2612240121';
+import { expensesPage } from './pages/expenses.js?v=8defb3c-2612240121';
+import { pricingPage } from './pages/pricing.js?v=8defb3c-2612240121';
+import { packagesPage } from './pages/derma.js?v=8defb3c-2612240121';
+import { hrPage } from './pages/hr.js?v=8defb3c-2612240121';
+import { checkinPage } from './pages/attendance.js?v=8defb3c-2612240121';
+import { myEarningsPage } from './pages/earnings.js?v=8defb3c-2612240121';
+import { bell } from './notify.js?v=8defb3c-2612240121';
+import { guidePage } from './pages/guide.js?v=8defb3c-2612240121';
 navigator.serviceWorker?.addEventListener?.('message', (e) => { if (e.data?.type === 'push') window.__bellRefresh?.(); });
-import { staffPage } from './pages/staff.js';
-import { reportsPage } from './pages/reports.js';
-import { messagesPage } from './pages/messages.js';
-import { auditPage } from './pages/audit.js';
-import { settingsPage } from './pages/settings.js';
-import { subscriptionPage } from './pages/subscription.js';
+import { staffPage } from './pages/staff.js?v=8defb3c-2612240121';
+import { reportsPage } from './pages/reports.js?v=8defb3c-2612240121';
+import { messagesPage } from './pages/messages.js?v=8defb3c-2612240121';
+import { auditPage } from './pages/audit.js?v=8defb3c-2612240121';
+import { settingsPage } from './pages/settings.js?v=8defb3c-2612240121';
+import { subscriptionPage } from './pages/subscription.js?v=8defb3c-2612240121';
 
 const ROUTES = [
   { sep: 'العمل اليومي' },
@@ -114,6 +114,23 @@ async function loadAnnouncements() {
 }
 
 /* the clinic's time zone differs from this device's: offer to use the device's (owner / deputy only, once per zone) */
+
+// new release check: compares the published version.json with the version this tab loaded
+const updateBar = document.createElement('div');
+async function checkUpdate() {
+  if (APP_VERSION === 'dev' || !navigator.onLine) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const { v } = await r.json();
+    if (v && v !== APP_VERSION && !updateBar.firstChild) updateBar.replaceChildren(h('div', { class: 'alert', role: 'status', style: 'background:#0f766e;color:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+      h('b', {}, '🔄 فيه نسخة جديدة من البرنامج'), h('span', {}, 'اضغط تحديث عشان تشتغل على آخر نسخة (مش هيضيع حاجة).'), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn sm', onclick: () => location.reload() }, 'تحديث')));
+  } catch { /* offline or not published yet */ }
+}
+setInterval(checkUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate, 15000);
+
 function tzHint() {
   const dz = deviceTz(), cz = state.settings?.timezone || 'Africa/Cairo';
   if (!dz || dz === cz || !['owner', 'deputy_owner'].includes(state.clinic.role) || localStorage.getItem('tz_hint_off') === dz || offline()) return null;
@@ -160,7 +177,7 @@ function layout(route, content) {
     !writable() ? h('div', { class: 'alert' }, `الاشتراك غير نشط (${state.clinic.subscription?.status || 'غير موجود'}) — البرنامج في وضع القراءة فقط. ينتهي/انتهى: ${d(state.clinic.subscription?.expires_at)} — `, h('a', { href: '#/subscription' }, 'تجديد الاشتراك')) : null,
     (() => { const left = Math.ceil((new Date(state.clinic.subscription?.expires_at) - Date.now()) / 864e5);
       return writable() && left <= 7 && ['owner', 'deputy_owner'].includes(state.clinic.role) ? h('div', { class: 'alert' }, `⏰ اشتراكك ينتهي خلال ${left} يوم (${d(state.clinic.subscription.expires_at)}) — `, h('a', { href: '#/subscription' }, 'جدّد الآن')) : null; })(),
-    offlineBar(), tzHint(), announceBox, content);
+    updateBar, offlineBar(), tzHint(), announceBox, content);
   main.addEventListener('click', () => sidebar.classList.remove('open'));
   sidebar.addEventListener('click', (e) => { if (e.target.closest('a')) sidebar.classList.remove('open'); });
   return h('div', { class: 'layout' }, sidebar, main, feedbackButton());
