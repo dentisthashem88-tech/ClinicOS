@@ -84,7 +84,7 @@ export async function receptionPage() {
       const t0 = new Date(Date.now() + 15 * 60000); t0.setMinutes(Math.ceil(t0.getMinutes() / 15) * 15, 0, 0);
       const when = h('input', { type: 'datetime-local', value: new Date(t0 - t0.getTimezoneOffset() * 60000).toISOString().slice(0, 16) });
       const mins = h('input', { type: 'number', value: 30, min: 5, step: 5 });
-      const doc = h('select', {}, h('option', { value: '' }, '— أي طبيب —'), ...(docs || []).map((x) => h('option', { value: x.doctor_id }, x.label)));
+      const doc = h('select', {}, h('option', { value: '' }, (docs || []).length ? '— اختار الطبيب —' : '— بدون تحديد —'), ...(docs || []).map((x) => h('option', { value: x.doctor_id, selected: (docs || []).length === 1 }, x.label)));
       const why = h('input', { placeholder: 'سبب الزيارة (اختياري)' });
       formModal('📅 حجز والنت فاصل', [{ full: true, node: h('div', {},
         h('p', { class: 'muted', style: 'margin-top:0;font-size:12px' }, 'الحجز هيتحفظ على الجهاز ويترفع أول ما النت يرجع. لو الميعاد اتاخد في الوقت ده هيظهرلك تنبيه.'),
@@ -93,6 +93,7 @@ export async function receptionPage() {
       async () => {
         const pid = sel.value || null; const px = pts.find((x) => x.id === pid);
         if (!pid && !nm.value.trim()) throw new Error('اختار المريض أو اكتب اسم المريض الجديد');
+        if ((docs || []).length && !doc.value) throw new Error('اختار الطبيب — كل موعد لازم يبقى على طبيب عشان يظهر عنده');
         const s0 = new Date(when.value); if (isNaN(s0)) throw new Error('اختار الميعاد');
         const s1 = new Date(s0.getTime() + (+mins.value || 30) * 60000);
         enqueue({ type: 'book', patient_id: pid, name: px?.full_name || nm.value.trim(), phone: px?.phone || ph.value.trim() || null, starts_at: s0.toISOString(), ends_at: s1.toISOString(),

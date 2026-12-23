@@ -2966,5 +2966,7 @@ export default {
 "أستراليا": "Australia",
 "🔍 ابحث عن خدمة بالاسم…": "🔍 Search services by name…",
 "ابحث عن خدمة بالاسم…": "Search services by name…",
-"مفيش خدمة بالاسم ده": "No service with that name"
+"مفيش خدمة بالاسم ده": "No service with that name",
+"— اختار الطبيب —": "— Choose doctor —",
+"اختار الطبيب — كل موعد لازم يبقى على طبيب عشان يظهر عنده": "Choose a doctor — every appointment must belong to a doctor so it shows on their schedule"
 };

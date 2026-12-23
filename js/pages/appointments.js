@@ -25,7 +25,7 @@ export async function bookAppointment(patient, after, startAt) {
   const f = form([
     { k: 'starts_at', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(start) },
     { k: 'minutes', t: 'المدة (دقيقة)', type: 'number', value: 30, min: 5 },
-    { k: 'doctor', t: 'الطبيب', type: 'select', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] },
+    { k: 'doctor', t: 'الطبيب', type: 'select', req: docs.length > 0, value: docs.find((x) => x.doctor_id === state.user?.id)?.doctor_id || (docs.length === 1 ? docs[0].doctor_id : ''), options: [['', docs.length ? '— اختار الطبيب —' : '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] },
     { k: 'service', t: 'الخدمة', type: 'select', options: [['', '—'], ...svc.filter((s) => s.active).map((s) => [s.id, s.name])] },
     { k: 'source', t: 'مصدر الحجز', type: 'select', options: [['phone', 'تليفون'], ['walk_in', 'حضور مباشر'], ['whatsapp', 'واتساب'], ['facebook', 'فيسبوك'], ['instagram', 'انستجرام'], ['website', 'الموقع'], ['referral', 'ترشيح'], ['other', 'أخرى']] },
     { k: 'reason', t: 'سبب الزيارة' },
@@ -145,7 +145,7 @@ export async function appointmentsPage({ params }) {
           formModal('تعديل موعد ' + (a.patients?.full_name || ''), [
             { k: 's', t: 'التاريخ والوقت', type: 'datetime-local', req: true, value: localInput(new Date(a.starts_at)) },
             { k: 'm', t: 'المدة (دقيقة)', type: 'number', min: 5, req: true, value: mins },
-            { k: 'doctor', t: 'الطبيب', type: 'select', value: a.doctor_id || '', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
+            { k: 'doctor', t: 'الطبيب', type: 'select', req: docs.length > 0, value: a.doctor_id || '', options: [['', docs.length ? '— اختار الطبيب —' : '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
             const s = new Date(v.s); const moved = s.getTime() !== new Date(a.starts_at).getTime() || +v.m !== mins;
             await rpc('clinicos_update_appointment', { p_appointment: a.id, p_status: moved ? 'rescheduled' : null,
               p_starts_at: moved ? s.toISOString() : null, p_ends_at: moved ? new Date(s.getTime() + v.m * 60000).toISOString() : null, p_doctor_id: v.doctor && v.doctor !== a.doctor_id ? v.doctor : null });
@@ -183,7 +183,7 @@ export async function appointmentsPage({ params }) {
         { t: '', f: (r) => can('appointments.write') ? h('div', { class: 'row' },
           h('button', { class: 'btn sm primary', onclick: () => formModal('تأكيد حجز ' + r.full_name, [
             { k: 's', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(new Date(r.requested_start)) },
-            { k: 'doctor', t: 'الطبيب', type: 'select', value: r.doctor_id || '', options: [['', '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
+            { k: 'doctor', t: 'الطبيب', type: 'select', req: docs.length > 0, value: r.doctor_id || (docs.length === 1 ? docs[0].doctor_id : ''), options: [['', docs.length ? '— اختار الطبيب —' : '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
             await rpc('clinicos_confirm_booking', { p_request: r.id, p_starts_at: new Date(v.s).toISOString(), p_doctor: v.doctor || null });
             toast('تم تأكيد الحجز وإضافة المريض للمواعيد'); loadReqs(); reload();
           }, 'تأكيد') }, '✔ تأكيد'),
