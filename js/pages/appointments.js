@@ -1,4 +1,5 @@
-import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st, waLink } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st, waLink, medAlerts, alertLine } from '../core.js';
+let apptAlerts = new Map();
 import { newPatient } from './patients.js';
 import { copyLink } from './onlineslots.js';
 import { clinicInfo, waComposer, reminderText, confirmText, sendAfterCare } from '../whatsapp.js';
@@ -106,6 +107,7 @@ export async function appointmentsPage({ params }) {
       .gte('starts_at', day.toISOString()).lt('starts_at', end.toISOString()).order('starts_at');
     if (doctorFilter) qq = qq.eq('doctor_id', doctorFilter);
     const rows = await q(qq);
+    const alerts = await medAlerts(rows.map((r) => r.patient_id)); apptAlerts = alerts;
     const grid = h('div', { class: 'day-grid' });
     const H0 = 9, H1 = 23;
     for (let hr = H0; hr < H1; hr++) {
@@ -116,7 +118,7 @@ export async function appointmentsPage({ params }) {
         const s = new Date(a.starts_at), e = new Date(a.ends_at);
         const top = (s.getMinutes() / 60) * 56, height = Math.max(22, ((e - s) / 3600000) * 56 - 2);
         slot.append(h('div', { class: 'appt ' + a.status, style: `top:${top}px;height:${height}px`, onclick: () => details(a) },
-          h('b', {}, tm(a.starts_at) + ' ' + (a.patients?.full_name || '')), ' · ', st(a.status), a.doctor_id ? ' · ' + (docName[a.doctor_id] || '') : '', a.reason ? ' · ' + a.reason : ''));
+          alerts.get(a.patient_id) ? h('b', { title: alerts.get(a.patient_id), style: 'color:#b42318' }, '⚠️ ') : null, h('b', {}, tm(a.starts_at) + ' ' + (a.patients?.full_name || '')), ' · ', st(a.status), a.doctor_id ? ' · ' + (docName[a.doctor_id] || '') : '', a.reason ? ' · ' + a.reason : ''));
       }
     }
     const outside = rows.filter((r) => { const x = new Date(r.starts_at).getHours(); return x < H0 || x >= H1; });
@@ -124,7 +126,7 @@ export async function appointmentsPage({ params }) {
       h('div', { class: 'muted', style: 'margin-bottom:8px' }, `${rows.filter((r) => !['cancelled', 'canceled'].includes(r.status)).length} موعد — اضغط مرتين على أي ساعة للحجز`),
       grid, outside.length ? h('div', { class: 'card', style: 'margin-top:10px' }, h('h2', {}, 'مواعيد خارج ساعات العرض'), list(outside)) : null);
   };
-  const list = (rows) => table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: '', f: (r) => h('button', { class: 'btn sm', onclick: () => details(r) }, 'فتح') }], rows);
+  const list = (rows) => table([{ t: 'الوقت', f: (r) => tm(r.starts_at) }, { t: 'المريض', f: (r) => h('div', {}, h('a', { href: '#/patient/' + r.patient_id }, r.patients?.full_name), alertLine(apptAlerts.get(r.patient_id))) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: '', f: (r) => h('button', { class: 'btn sm', onclick: () => details(r) }, 'فتح') }], rows);
 
   const details = (a) => {
     const actions = [];
@@ -165,7 +167,7 @@ export async function appointmentsPage({ params }) {
       h('button', { class: 'btn sm', onclick: () => wa('confirm') }, '💬 تأكيد الموعد'),
       h('button', { class: 'btn sm', onclick: () => wa('after') }, '💬 تعليمات بعد الإجراء'),
       phone ? null : h('span', { class: 'muted', style: 'font-size:12px' }, 'لا يوجد رقم موبايل للمريض — اكتبه في الرسالة'));
-    modal('موعد ' + (a.patients?.full_name || ''), h('div', {}, waBar,
+    modal('موعد ' + (a.patients?.full_name || ''), h('div', {}, alertLine(apptAlerts.get(a.patient_id)), waBar,
       h('p', {}, '🕒 ', dt(a.starts_at), ' — ', tm(a.ends_at)), h('p', {}, 'الحالة: ', statusBadge(a.status)),
       a.doctor_id ? h('p', {}, 'الطبيب: ', docName[a.doctor_id] || '') : null, a.clinicos_services ? h('p', {}, 'الخدمة: ', a.clinicos_services.name) : null,
       a.reason ? h('p', {}, 'السبب: ', a.reason) : null, a.notes ? h('p', {}, 'ملاحظات: ', a.notes) : null, a.cancel_reason ? h('p', {}, 'سبب الإلغاء: ', a.cancel_reason) : null,

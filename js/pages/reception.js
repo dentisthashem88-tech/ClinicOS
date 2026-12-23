@@ -1,5 +1,5 @@
 /* Reception: today's patients on one screen — arrived, in the chair, pay, book the next visit. */
-import { sb, state, can, h, q, rpc, run, toast, tm, money, statusBadge, waLink, members, doctors, formModal, fetchAll } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, tm, money, statusBadge, waLink, members, doctors, formModal, fetchAll, medAlerts, alertLine } from '../core.js';
 import { cachedLoad, doOrQueue, enqueue, pendingStatus, offline, outbox, onOfflineChange, readSnap, saveSnap } from '../offline.js';
 import { bookAppointment } from './appointments.js';
 import { newPatient } from './patients.js';
@@ -33,6 +33,7 @@ export async function receptionPage() {
     appts.sort((x, y) => x.starts_at.localeCompare(y.starts_at));
     const paidOff = {}; for (const o of outbox()) if (o.type === 'pay_cash' && !o.error) paidOff[o.patient_id] = (paidOff[o.patient_id] || 0) + o.amount;
     const docName = (u) => { const m = ppl.find((x) => x.user_id === u); return m ? (m.full_name || m.email) : ''; };
+    const alerts = offline() ? new Map() : await medAlerts(appts.map((a) => a.patient_id));
     const owes = (pid) => Math.max(0, +(recv.find((r) => r.patient_id === pid)?.balance || 0) - (paidOff[pid] || 0));
     const hasNext = new Set(future.map((x) => x.patient_id));
     const live = appts.filter((a) => !['cancelled', 'canceled'].includes(a.status));
@@ -62,6 +63,7 @@ export async function receptionPage() {
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('b', { style: 'font-size:15px;direction:ltr' }, tm(a.starts_at)),
           h('a', { href: '#/patient/' + a.patient_id, 'data-notr': '', style: 'font-weight:700' }, p.full_name || '—'), statusBadge(a.status), h('span', { class: 'spacer' }),
           debt > 0 ? h('span', { class: 'badge warn' }, 'عليه ' + money(debt)) : null),
+        alertLine(alerts.get(a.patient_id)),
         h('div', { class: 'muted', style: 'font-size:12px;margin:3px 0' }, [a.doctor_id ? 'د. ' + docName(a.doctor_id).replace(/^د\.?\s*/, '') : null, a.reason, late(a) ? '⏰ متأخر' : null].filter(Boolean).join(' — ')),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:6px' },
           ['scheduled', 'confirmed', 'rescheduled'].includes(a.status) ? h('button', { class: 'btn sm primary', onclick: () => set(a, 'checked_in', 'اتسجل وصوله') }, '✅ وصل') : null,

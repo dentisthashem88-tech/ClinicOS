@@ -1,6 +1,6 @@
 import { installmentsTab } from './installments.js';
 import { packagesTab, aestheticTab, photosTab } from './derma.js';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll } from '../core.js';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js';
 import { setTitle, go } from '../app.js';
 import { consentFormHtml } from '../legal.js';
 import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js';
@@ -140,6 +140,8 @@ export async function patientPage({ id, params }) {
     body.replaceChildren(h('div', { class: 'empty' }, 'جارِ التحميل…'));
     try { body.replaceChildren(await tabs.find((t) => t[0] === cur)[3](p, draw)); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
+  const alertSlot = h('div', {});
+  medAlerts([p.id]).then((m) => alertSlot.replaceChildren(alertLine(m.get(p.id)) || '')).catch(() => {});
   const payerSlot = h('span', {});
   if (mod('billing') || mod('insurance')) payerOf(p).then((py) => payerSlot.replaceChildren(' ', payerBadge(py))).catch(() => {});
   const header = h('div', { class: 'card' }, h('div', { class: 'row' },
@@ -151,6 +153,7 @@ export async function patientPage({ id, params }) {
     p.phone ? h('a', { class: 'btn', href: waLink(p.phone), target: '_blank' }, '💬 واتساب') : null,
     h('button', { class: 'btn', onclick: () => sendAfterCare(p) }, '📋 تعليمات بعد الإجراء')));
   await draw();
+  header.append(alertSlot);
   return h('div', {}, header, h('div', { class: 'card' }, bar, body));
 }
 

@@ -489,3 +489,11 @@ export function sendInviteModal({ title = 'إرسال دعوة', subject, messag
     { t: '📋 نسخ النص', fn: () => navigator.clipboard.writeText(v().message).then(() => toast('تم نسخ الرسالة')) },
   ]);
 }
+
+/* medical alerts (allergy, bleeding, pregnancy, chronic, meds) for a list of patients → Map(patient_id → text) */
+export async function medAlerts(ids) {
+  const list = [...new Set((ids || []).filter((x) => x && !String(x).startsWith('q:')))];
+  if (!list.length) return new Map();
+  try { const r = await rpc('clinicos_patient_alerts', { p_patients: list }); return new Map((r || []).map((x) => [x.patient_id, x.detail])); } catch { return new Map(); }
+}
+export const alertLine = (txt) => txt ? h('div', { class: 'med-alert', role: 'alert', 'data-notr': '', style: 'background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;margin:4px 0' }, txt) : null;
