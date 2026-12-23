@@ -1,7 +1,7 @@
-import { LEGAL_VERSION } from './legal.js?v=8defb3c-2612240121';
+import { LEGAL_VERSION } from './legal.js?v=e4d018a-2612240121';
 /* supabase-js 2.45.4 is served from our own site (js/vendor) so an outside CDN outage can't stop the app */
 const { createClient } = window.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=8defb3c-2612240121';
+import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=e4d018a-2612240121';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -61,7 +61,7 @@ function trTree(n) {
 }
 export const i18nReady = (async () => {
   if (lang() !== 'en') return;
-  try { DICT = (await import('./i18n/en.js?v=8defb3c-2612240121')).default; } catch { return; }
+  try { DICT = (await import('./i18n/en.js?v=e4d018a-2612240121')).default; } catch { return; }
   const de = document.documentElement; de.lang = 'en'; de.dir = 'ltr'; de.classList.add('lang-en');
   // English digits and month names everywhere the screens format numbers and dates
   for (const [P, m] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString'], [Date.prototype, 'toLocaleTimeString']]) {
@@ -107,6 +107,26 @@ const ERR = {
   '22023': 'بيانات غير صحيحة',
 };
 const MSG = {
+  'owner permission required': 'العملية دي للمالك بس',
+  'void reason required': 'اكتب سبب واضح للإلغاء (8 حروف على الأقل)',
+  'invoice already void': 'الفاتورة دي ملغاة بالفعل',
+  'refund payments before voiding': 'لازم الفلوس المدفوعة ترجع الأول',
+  'use clinicos_void_invoice': 'الإلغاء بيتم من زرار «إلغاء الفاتورة» بس',
+  'voided invoice is final': 'الفاتورة الملغاة مينفعش تتعدل',
+  'invoice is in an insurance claim; cancel the claim first': 'الفاتورة داخلة في مطالبة تأمين — ألغِ المطالبة الأول',
+  'e-invoice already sent to the tax authority': 'الفاتورة اتبعتت للضرائب إلكترونيًا — لازم تتلغي من منظومة الضرائب الأول',
+  'already settled': 'الخصم ده اتسوّى قبل كده',
+  'reference required': 'اكتب مرجع (رقم إيصال أو ملاحظة)',
+  'supplier required for credit purchase': 'الشراء الآجل لازم يكون على مورد — اختار المورد',
+  'amount exceeds supplier balance': 'المبلغ أكبر من اللي عليك للمورد ده',
+  'supplier not found': 'المورد مش موجود',
+  'invalid payment method': 'طريقة دفع غير صحيحة',
+  'expired stock — move it to waste': 'الكمية دي منتهية الصلاحية — اعملها «تالف / منتهي» بدل ما تتصرف',
+  'invalid tooth number': 'رقم السن غلط — استخدم الترقيم الدولي (11–48 للدائم، 51–85 للّبني)',
+  'invoice line not for this patient': 'البند ده مش في فاتورة نفس المريض',
+  'lab order closed': 'الطلب ده اتقفل',
+  'not authorized for lab order': 'مش مسموحلك تعدّل طلبات المعمل',
+  'doctor compensation missing': 'حدد نسبة الطبيب الأول',
   'doctor required': 'اختار الطبيب — كل موعد لازم يبقى على طبيب عشان يظهر عنده',
   'invalid timezone': 'التوقيت ده مش معروف',
   'later day already closed': 'فيه يوم بعده اتقفل قبل كده — مينفعش تقفل يوم قديم بعده',
@@ -460,7 +480,7 @@ export async function ensureLegal(app) {
       h('ul', {}, h('li', {}, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام واتفاقية معالجة البيانات')), h('li', {}, h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))),
       h('label', { class: 'row', style: 'gap:8px;align-items:flex-start' }, chk, h('span', {}, 'قرأت وأوافق على شروط الاستخدام وسياسة الخصوصية (إصدار ' + LEGAL_VERSION + ')')),
       btn,
-      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=8defb3c-2612240121')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=e4d018a-2612240121')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
   });
 }
 
@@ -499,4 +519,4 @@ export async function medAlerts(ids) {
 export const alertLine = (txt) => txt ? h('div', { class: 'med-alert', role: 'alert', 'data-notr': '', style: 'background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;margin:4px 0' }, txt) : null;
 
 /* build version, rewritten by tools/stamp.py on every release */
-export const APP_VERSION = '8defb3c-2612240121';
+export const APP_VERSION = 'e4d018a-2612240121';

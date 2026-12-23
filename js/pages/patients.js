@@ -1,12 +1,12 @@
-import { installmentsTab } from './installments.js?v=8defb3c-2612240121';
-import { packagesTab, aestheticTab, photosTab } from './derma.js?v=8defb3c-2612240121';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=8defb3c-2612240121';
-import { setTitle, go } from '../app.js?v=8defb3c-2612240121';
-import { consentFormHtml } from '../legal.js?v=8defb3c-2612240121';
-import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=8defb3c-2612240121';
-import { bookAppointment } from './appointments.js?v=8defb3c-2612240121';
-import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=8defb3c-2612240121';
-import { transferTab } from './transfer.js?v=8defb3c-2612240121';
+import { installmentsTab } from './installments.js?v=e4d018a-2612240121';
+import { packagesTab, aestheticTab, photosTab } from './derma.js?v=e4d018a-2612240121';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=e4d018a-2612240121';
+import { setTitle, go } from '../app.js?v=e4d018a-2612240121';
+import { consentFormHtml } from '../legal.js?v=e4d018a-2612240121';
+import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=e4d018a-2612240121';
+import { bookAppointment } from './appointments.js?v=e4d018a-2612240121';
+import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=e4d018a-2612240121';
+import { transferTab } from './transfer.js?v=e4d018a-2612240121';
 
 export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },

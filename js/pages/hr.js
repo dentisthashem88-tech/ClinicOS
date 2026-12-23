@@ -1,7 +1,7 @@
-import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=8defb3c-2612240121';
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText } from '../core.js?v=8defb3c-2612240121';
-import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=8defb3c-2612240121';
-import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=8defb3c-2612240121';
+import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=e4d018a-2612240121';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText } from '../core.js?v=e4d018a-2612240121';
+import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=e4d018a-2612240121';
+import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=e4d018a-2612240121';
 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
