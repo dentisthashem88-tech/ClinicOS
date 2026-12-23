@@ -3,6 +3,9 @@ import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData
 const ask = (msg) => new Promise((res) => formModal('تأكيد', [{ full: true, node: h('p', { style: 'margin:0' }, msg) }], async () => res(true), 'أيوه، احذف'));
 import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js';
 
+let svcSearch = '';
+const norm = (x) => String(x || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim();
+
 export async function pricingPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
   const wrap = h('div', {});
@@ -29,6 +32,32 @@ export async function pricingPage() {
       { k: 'auto_reprice', t: '🔄 حدّث أسعار الخدمات تلقائيًا لما سعر خامة يتغير أو أعدّل خامات خدمة (الأسعار اليدوية مش بتتغير)', type: 'checkbox', full: true, value: !!ps.auto_reprice },
     ]);
     const noRecipe = rows.filter((r) => !r.materials_count).length;
+    // search inside the services list (Arabic letters normalized: أ/إ/آ=ا، ة=ه، ى=ي)
+    const svcBox = h('div');
+    const drawSvc = () => {
+      const k = norm(svcSearch);
+      const list = k ? rows.filter((r) => norm(r.service_name).includes(k) || norm(r.cost_basis).includes(k)) : rows;
+      svcBox.replaceChildren(k ? h('div', { class: 'muted', style: 'font-size:13px;margin:4px 0' }, `${list.length} من ${rows.length} خدمة`) : '',
+        table([{ t: 'الخدمة', f: (r) => h('div', {}, h('b', {}, r.service_name), r.cost_basis ? h('div', { class: 'muted', style: 'font-size:12px' }, 'على أساس: ' + r.cost_basis) : null) },
+            { t: 'الخامات', f: (r) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); recipe(r); } }, money(r.material_cost), r.materials_count ? '' : ' ✏️') },
+            { t: 'هالك + معمل', f: (r) => money(+r.waste_cost + +r.lab_cost) },
+            { t: 'وقت الكرسي', f: (r) => (r.chair_minutes || r.duration_minutes) + ' د = ' + money(r.overhead_cost) },
+            { t: 'التكلفة', f: (r) => h('b', {}, money(r.total_cost)) },
+            { t: 'السعر الحالي', f: (r) => h('div', {}, money(r.current_price), ps.auto_reprice ? h('div', { class: 'muted', style: 'font-size:11px' }, manual.has(r.service_id) || (!bsp.some((x) => x.service_id === r.service_id) && +r.current_price > 0) ? '✋ يدوي' : '🔄 تلقائي') : null) },
+            { t: 'الربح', f: (r) => r.current_margin_percent == null ? '—' : h('span', { style: r.current_margin_percent < 0 ? 'color:#c2410c;font-weight:700' : '' }, r.current_margin_percent + '%') },
+            { t: 'المقترح', f: (r) => h('b', {}, money(r.suggested_price)) },
+            { t: '', f: (r) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:wrap' },
+              h('button', { class: 'btn sm primary', title: 'بيخلي السعر يمشي مع التكلفة تلقائيًا', onclick: () => run(async () => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: null }); draw(); }, 'تم تطبيق السعر المقترح') }, 'تطبيق المقترح'),
+              h('button', { class: 'btn sm', onclick: () => formModal('سعر يدوي — ' + r.service_name, [{ k: 'p', t: 'السعر', type: 'number', req: true, value: r.current_price ?? r.suggested_price }],
+                async (v) => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: +v.p }); toast('تم الحفظ'); draw(); }) }, 'سعر يدوي'),
+              h('button', { class: 'btn sm', onclick: () => recipe(r) }, '🧪 الخامات'),
+              h('button', { class: 'btn sm', title: 'خدمة جديدة على أساس دي', onclick: () => newService(r) }, '📄 نسخ'),
+              h('button', { class: 'btn sm danger', onclick: () => removeService(r) }, '🗑️ حذف')) }],
+            list, list === rows ? 'مفيش خدمات — اضغط «＋ خدمة جديدة»' : 'مفيش خدمة بالاسم ده'));
+    };
+    const searchBox = h('input', { type: 'search', placeholder: '🔍 ابحث عن خدمة بالاسم…', value: svcSearch, style: 'margin:10px 0 4px;width:100%;max-width:420px',
+      oninput: (e) => { svcSearch = e.target.value; drawSvc(); } });
+    drawSvc();
     wrap.replaceChildren(
       h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, '🧮 تكلفة الساعة في العيادة'),
         hc ? h('div', { class: 'grid g4' }, ...[['مصاريف ثابتة / شهر', money(hc.monthly_overhead)], ['إهلاك الأجهزة / شهر', money(hc.monthly_depreciation)], ['ساعات العمل / شهر', hc.hours], ['تكلفة الساعة', money(hc.per_hour)]]
@@ -46,22 +75,8 @@ export async function pricingPage() {
           h('button', { class: 'btn primary', onclick: () => sheetWizard() }, '📥 التكلفة من شيت التكاليف'),
           h('button', { class: 'btn', onclick: () => newService() }, '＋ خدمة جديدة')),
         noRecipe ? h('div', { class: 'alert', style: 'margin:10px 0' }, `⚠️ ${noRecipe} خدمة لسه مالهاش خامات — اضغط «📥 التكلفة من شيت التكاليف» والبرنامج يقترح أقرب خدمة من الشيت لكل واحدة.`) : null,
-        table([{ t: 'الخدمة', f: (r) => h('div', {}, h('b', {}, r.service_name), r.cost_basis ? h('div', { class: 'muted', style: 'font-size:12px' }, 'على أساس: ' + r.cost_basis) : null) },
-          { t: 'الخامات', f: (r) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); recipe(r); } }, money(r.material_cost), r.materials_count ? '' : ' ✏️') },
-          { t: 'هالك + معمل', f: (r) => money(+r.waste_cost + +r.lab_cost) },
-          { t: 'وقت الكرسي', f: (r) => (r.chair_minutes || r.duration_minutes) + ' د = ' + money(r.overhead_cost) },
-          { t: 'التكلفة', f: (r) => h('b', {}, money(r.total_cost)) },
-          { t: 'السعر الحالي', f: (r) => h('div', {}, money(r.current_price), ps.auto_reprice ? h('div', { class: 'muted', style: 'font-size:11px' }, manual.has(r.service_id) || (!bsp.some((x) => x.service_id === r.service_id) && +r.current_price > 0) ? '✋ يدوي' : '🔄 تلقائي') : null) },
-          { t: 'الربح', f: (r) => r.current_margin_percent == null ? '—' : h('span', { style: r.current_margin_percent < 0 ? 'color:#c2410c;font-weight:700' : '' }, r.current_margin_percent + '%') },
-          { t: 'المقترح', f: (r) => h('b', {}, money(r.suggested_price)) },
-          { t: '', f: (r) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:wrap' },
-            h('button', { class: 'btn sm primary', title: 'بيخلي السعر يمشي مع التكلفة تلقائيًا', onclick: () => run(async () => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: null }); draw(); }, 'تم تطبيق السعر المقترح') }, 'تطبيق المقترح'),
-            h('button', { class: 'btn sm', onclick: () => formModal('سعر يدوي — ' + r.service_name, [{ k: 'p', t: 'السعر', type: 'number', req: true, value: r.current_price ?? r.suggested_price }],
-              async (v) => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: +v.p }); toast('تم الحفظ'); draw(); }) }, 'سعر يدوي'),
-            h('button', { class: 'btn sm', onclick: () => recipe(r) }, '🧪 الخامات'),
-            h('button', { class: 'btn sm', title: 'خدمة جديدة على أساس دي', onclick: () => newService(r) }, '📄 نسخ'),
-            h('button', { class: 'btn sm danger', onclick: () => removeService(r) }, '🗑️ حذف')) }],
-          rows, 'مفيش خدمات — اضغط «＋ خدمة جديدة»'),
+        searchBox, svcBox,
+
         archived.length ? h('details', { style: 'margin-top:10px' }, h('summary', {}, `🗄️ خدمات موقوفة (${archived.length})`),
           h('p', { class: 'muted', style: 'font-size:13px' }, 'دي خدمات اتحذفت بس كان ليها مواعيد أو فواتير قديمة، فاتوقفت بدل ما تتمسح عشان السجلات تفضل سليمة.'),
           table([{ t: 'الخدمة', f: (s) => s.name }, { t: '', f: (s) => h('button', { class: 'btn sm', onclick: () => run(async () => { await rpc('clinicos_restore_service', { p_service: s.id }); draw(); }, 'رجعت الخدمة') }, '↩️ رجّعها') }], archived)) : null),

@@ -2963,5 +2963,8 @@ export default {
 "كندا (تورونتو)": "Canada (Toronto)",
 "أستراليا (سيدني)": "Australia (Sydney)",
 "أمريكا / كندا": "USA / Canada",
-"أستراليا": "Australia"
+"أستراليا": "Australia",
+"🔍 ابحث عن خدمة بالاسم…": "🔍 Search services by name…",
+"ابحث عن خدمة بالاسم…": "Search services by name…",
+"مفيش خدمة بالاسم ده": "No service with that name"
 };
