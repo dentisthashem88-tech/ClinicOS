@@ -186,8 +186,15 @@ export async function hrPage() {
             .map(([l, v]) => h('div', { class: 'card stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l)))),
         table([{ t: 'الطبيب', k: 'name' }, { t: 'خدمات', k: 'services' }, { t: 'دخّل للعيادة', f: (x) => h('b', {}, money(x.revenue)) }, { t: 'من المحصّل', f: (x) => pct(x.revenue) },
           { t: 'نصيبه', f: (x) => money(x.share) }, { t: 'نصيب العيادة', f: (x) => money(x.clinic_share) }, { t: 'اتصرف له', f: (x) => money(x.paid) },
-          { t: 'الباقي له (الشهر)', f: (x) => h('b', { style: +x.unpaid ? 'color:#b42318' : '' }, money(x.unpaid)) }, { t: 'الباقي له (إجمالي)', f: (x) => money(x.unpaid_all_time) }],
+          { t: 'الباقي له (الشهر)', f: (x) => h('b', { style: +x.unpaid ? 'color:#b42318' : '' }, money(x.unpaid)) }, { t: 'الباقي له (إجمالي)', f: (x) => money(x.unpaid_all_time) },
+          { t: 'خصومات مفتوحة', f: (x) => +x.deductions_open ? h('span', { style: 'color:#b42318' }, '− ' + money(x.deductions_open)) : '—' },
+          { t: 'الصافي له', f: (x) => h('b', {}, money(x.net_due ?? x.unpaid_all_time)) }],
           ds, 'مفيش عمولات متسجلة في الشهر ده'),
+        (r.adjustments || []).length ? h('div', { class: 'card', style: 'margin-top:8px' }, h('h3', { style: 'margin-top:0' }, '↩️ خصومات على الأطباء (فلوس اترجعت للمريض أو فاتورة اتلغت بعد ما النسبة اتصرفت)'),
+          table([{ t: 'التاريخ', f: (a) => d(a.created_at) }, { t: 'الطبيب', k: 'doctor' }, { t: 'الخدمة', f: (a) => (a.service || '—') + (a.invoice ? ' — فاتورة ' + a.invoice : '') },
+            { t: 'المبلغ', f: (a) => h('b', { style: +a.amount > 0 ? 'color:#b42318' : 'color:#15803d' }, (+a.amount > 0 ? 'يتخصم ' : 'يرجع له ') + money(Math.abs(+a.amount))) }, { t: 'السبب', k: 'reason' },
+            { t: '', f: (a) => state.clinic.role === 'owner' ? h('button', { class: 'btn sm', onclick: () => formModal('تسوية الخصم', [{ k: 'ref', t: 'اتخصمت فين؟ (مثلًا: من مرتب يناير / إيصال رقم …)', req: true, full: true }],
+              async (v) => { await rpc('clinicos_settle_earning_adjustment', { p_adjustment: a.id, p_reference: v.ref }); toast('تم'); loadRep(); }) }, '✔ اتسوّت') : '' }], r.adjustments)) : null,
         h('p', { class: 'muted', style: 'font-size:12px' }, '«دخّل للعيادة» = قيمة الخدمات المدفوعة اللي اتسجلت عليها عمولة للطبيب ده. «من المحصّل» = نسبتها من كل الفلوس اللي دخلت العيادة في الشهر.'));
     };
     const rmI = h('input', { type: 'month', value: rm, style: 'width:auto', onchange: (e) => { rm = e.target.value; loadRep(); } });

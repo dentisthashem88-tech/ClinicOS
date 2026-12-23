@@ -122,7 +122,7 @@ export async function invoicePage({ id, refresh }) {
       h('button', { class: 'btn primary', onclick: () => run(async () => { await rpc('clinicos_issue_invoice', { p_invoice: id }); refresh(); }, 'تم إصدار الفاتورة') }, '✔ إصدار الفاتورة'));
   }
   if (['issued', 'part_paid'].includes(inv.status) && can('payments.record')) actions.append(h('button', { class: 'btn primary', onclick: () => payModal(id, est ? patientDue : (patientDue ?? bal?.balance ?? bal?.outstanding), !!est, refresh) }, '💵 تسجيل دفعة'));
-  if (inv.status !== 'draft' && can('claims.manage')) actions.append(h('button', { class: 'btn', onclick: async () => {
+  if (!['draft', 'void'].includes(inv.status) && can('claims.manage')) actions.append(h('button', { class: 'btn', onclick: async () => {
     const covs = await q(sb.from('clinicos_patient_coverages').select('id, member_number, clinicos_payer_contracts(clinicos_payers(name))').eq('patient_id', inv.patient_id).eq('active', true));
     if (!covs.length) return toast('المريض غير مربوط بأي تعاقد', true);
     formModal('إنشاء مطالبة', [{ k: 'cov', t: 'التغطية', type: 'select', full: true, options: covs.map((c) => [c.id, c.clinicos_payer_contracts.clinicos_payers.name + ' — ' + (c.member_number || '')]) },
@@ -133,10 +133,27 @@ export async function invoicePage({ id, refresh }) {
     });
   } }, '🤝 مطالبة تأمين/نقابة'));
   actions.append(h('button', { class: 'btn', onclick: () => printInvoice(inv, items, pays.filter((p) => !reversed.has(p.id)), total, est) }, '🖨️ طباعة'));
+  if (inv.status !== 'void' && state.clinic?.role === 'owner') {
+    const netPaid = pays.filter((p) => !reversed.has(p.id)).reduce((s, p) => s + +p.amount, 0);
+    actions.append(h('button', { class: 'btn danger', onclick: () => formModal('🚫 إلغاء الفاتورة ' + inv.number, [
+      { full: true, node: h('div', { class: 'alert', style: 'margin:0' }, netPaid > 0
+        ? `المدفوع على الفاتورة ${money(netPaid)} هيتسجل مرتجع للمريض (هيظهر في الخزنة كمرتجع). لو المريض هيدفع تاني على فاتورة مصحّحة، علّم على «افتح نسخة جديدة».`
+        : 'الفاتورة هتتلغي ومش هتتحسب في الإيرادات ولا المديونيات.') },
+      { k: 'reason', t: 'سبب الإلغاء', req: true, full: true },
+      { k: 'reissue', t: 'افتح نسخة جديدة من الفاتورة كمسودة عشان أعدّلها', type: 'checkbox', full: true, value: inv.status !== 'draft' }],
+    async (v) => {
+      if ((v.reason || '').trim().length < 8) throw new Error('اكتب سبب واضح (8 حروف على الأقل)');
+      const r = await rpc('clinicos_void_invoice', { p_invoice: id, p_reason: v.reason, p_reissue: !!v.reissue });
+      toast('الفاتورة اتلغت' + (+r.refunded > 0 ? ' — رجّع للمريض ' + money(r.refunded) : ''));
+      if (r.new_invoice) location.hash = '#/invoice/' + r.new_invoice; else refresh();
+    }, 'إلغاء الفاتورة') }, '🚫 إلغاء الفاتورة'));
+  }
+  const voidNote = inv.status === 'void' ? h('div', { class: 'alert', style: 'margin-top:10px' }, '🚫 الفاتورة ملغاة' + (inv.voided_at ? ' — ' + dt(inv.voided_at) : '') + (inv.void_reason ? ' — السبب: ' + inv.void_reason : ''),
+    inv.replaced_by ? h('span', {}, ' — ', h('a', { href: '#/invoice/' + inv.replaced_by }, 'افتح الفاتورة البديلة')) : null) : null;
 
   return h('div', {},
     h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('b', {}, 'المريض: '), h('a', { href: '#/patient/' + inv.patient_id }, inv.patients?.full_name), ' — ملف ', inv.patients?.file_number),
-      h('span', { class: 'spacer' }), statusBadge(inv.status)), h('div', { style: 'margin-top:10px' }, actions)),
+      h('span', { class: 'spacer' }), statusBadge(inv.status)), voidNote, h('div', { style: 'margin-top:10px' }, actions)),
     h('div', { class: 'grid g3' },
       h('div', { class: 'card stat' }, h('div', { class: 'v' }, money(total)), h('div', { class: 'l' }, 'إجمالي الفاتورة')),
       h('div', { class: 'card stat' }, h('div', { class: 'v' }, money(bal?.paid ?? pays.filter((p) => !reversed.has(p.id)).reduce((s, p) => s + +p.amount, 0))), h('div', { class: 'l' }, 'المدفوع')),

@@ -2785,7 +2785,7 @@ export default {
 "رينج سكشنال": "sectional matrix",
 "زيارة جديدة": "new visit",
 "ساعة إضافية": "overtime hour",
-"سبب الإلغاء": "cancellation reason",
+"سبب الإلغاء": "Reason for voiding",
 "سبب الإيقاف": "suspension reason",
 "سبب التحويل": "transfer reason",
 "سبب الزيارة": "reason for visit",
@@ -2978,5 +2978,17 @@ export default {
 "اختار الكل": "Select all",
 "قرّب السعر لأقرب": "Round price to nearest",
 "تطبيق": "Apply",
-"جنيه": "EGP"
+"جنيه": "EGP",
+"🚫 إلغاء الفاتورة": "🚫 Void invoice",
+"إلغاء الفاتورة": "Void invoice",
+"افتح نسخة جديدة من الفاتورة كمسودة عشان أعدّلها": "Open a copy as a new draft so I can correct it",
+"الفاتورة اتلغت": "Invoice voided",
+"🚫 الفاتورة ملغاة": "🚫 Invoice voided",
+"افتح الفاتورة البديلة": "Open the replacement invoice",
+"خصومات مفتوحة": "Open deductions",
+"الصافي له": "Net due",
+"✔ اتسوّت": "✔ Settled",
+"تسوية الخصم": "Settle deduction",
+"↩️ خصومات وتسويات": "↩️ Deductions & adjustments",
+"مفتوحة": "Open"
 };

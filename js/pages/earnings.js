@@ -7,9 +7,10 @@ const monthName = (m) => new Date(m + '-01T12:00:00').toLocaleDateString('ar-EG'
 export async function myEarningsPage() {
   const c = state.clinic.clinic_id, uid = state.user.id;
   let month = today().slice(0, 7);
-  const [comps, months] = await Promise.all([
+  const [comps, months, adjs] = await Promise.all([
     q(sb.from('clinicos_compensation').select('*').eq('clinic_id', c).eq('user_id', uid)).catch(() => []),
-    rpc('clinicos_my_earnings_months', { p_clinic: c }).catch(() => [])]);
+    rpc('clinicos_my_earnings_months', { p_clinic: c }).catch(() => []),
+    rpc('clinicos_my_earning_adjustments', { p_clinic: c }).catch(() => [])]);
   const brName = (id) => (state.clinic.branches || []).find((b) => b.id === id)?.name || '';
   const stat = (l, v, color) => h('div', { class: 'card stat' }, h('div', { class: 'v', style: color ? 'color:' + color : '' }, v), h('div', { class: 'l' }, l));
   const box = h('div', {});
@@ -30,6 +31,12 @@ export async function myEarningsPage() {
           { t: 'الصرف', f: (r) => r.paid_at ? badge('اتصرف ' + d(r.paid_at), 'ok') : badge('لسه', 'warn') }], rows, 'مفيش خدمات متسجلة لك في الشهر ده')));
   };
 
+  const openAdj = adjs.filter((a) => !a.settled_at), openSum = openAdj.reduce((s, a) => s + +a.amount, 0);
+  const adjCard = adjs.length ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, '↩️ خصومات وتسويات'),
+    openSum ? h('div', { class: 'alert' }, openSum > 0 ? `عليك ${money(openSum)} هتتخصم من الصرف الجاي (فلوس اترجعت لمريض أو فاتورة اتلغت بعد ما نسبتك اتصرفت).` : `ليك ${money(-openSum)} هترجعلك في الصرف الجاي.`) : null,
+    table([{ t: 'التاريخ', f: (a) => d(a.created_at) }, { t: 'الخدمة', f: (a) => (a.service || '—') + (a.invoice_number ? ' — فاتورة ' + a.invoice_number : '') },
+      { t: 'المبلغ', f: (a) => h('b', { style: +a.amount > 0 ? 'color:#b42318' : 'color:#15803d' }, (+a.amount > 0 ? '− ' : '+ ') + money(Math.abs(+a.amount))) },
+      { t: 'السبب', k: 'reason' }, { t: 'الحالة', f: (a) => a.settled_at ? badge('اتسوّت ' + d(a.settled_at), 'ok') : badge('مفتوحة', 'warn') }], adjs)) : null;
   const mI = h('input', { type: 'month', value: month, style: 'width:auto', onchange: (e) => { month = e.target.value; load(); } });
   await load();
   return h('div', {},
@@ -38,6 +45,7 @@ export async function myEarningsPage() {
         { t: 'النسبة', f: (r) => (+r.percentage ? r.percentage + '%' : '—') }, { t: 'مبلغ ثابت', f: (r) => (+r.fixed_amount ? money(r.fixed_amount) : '—') }], comps)
         : h('p', { class: 'muted' }, 'إدارة العيادة لسه ما حددتش نسبتك — اسأل المالك.'),
       h('p', { class: 'muted' }, 'نصيبك بيتسجل على كل خدمة عملتها بعد ما المريض يدفع فاتورتها بالكامل.')),
+    adjCard,
     h('div', { class: 'row', style: 'margin:10px 0' }, h('b', {}, 'الشهر:'), mI), box,
     h('div', { class: 'card' }, h('h2', {}, '📅 آخر الشهور'),
       table([{ t: 'الشهر', f: (r) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); month = r.month; mI.value = r.month; load(); } }, monthName(r.month)) },
