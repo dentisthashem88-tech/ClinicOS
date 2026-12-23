@@ -3,7 +3,7 @@ import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason,
 
 export async function inventoryPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
-  const tabs = [['stock', 'رصيد المخزن', can('inventory.read')], ['month', '📊 حركة الشهر والمصروفات', can('inventory.read')], ['items', 'الأصناف وأسعارها', can('inventory.read')], ['po', 'أوامر الشراء', can('purchasing.manage')], ['sup', 'الموردين', can('purchasing.manage')]].filter((t) => t[2]);
+  const tabs = [['stock', 'رصيد المخزن', can('inventory.read')], ['month', '📊 حركة الشهر والمصروفات', can('inventory.read')], ['items', 'الأصناف وأسعارها', can('inventory.read')], ['po', 'أوامر الشراء', can('purchasing.manage')], ['sup', 'الموردين', can('purchasing.manage') || can('expenses.write')]].filter((t) => t[2]);
   let tab = tabs[0][0];
   const bar = h('div', { class: 'tabs' }), body = h('div', {});
   const draw = async () => {
@@ -11,19 +11,24 @@ export async function inventoryPage() {
     try { body.replaceChildren(await ({ stock, month, items, po, sup })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
   const LOC = { store: '🏬 المخزن', clinic: '🦷 العيادة' };
+  const PAYM = [['cash', '💵 كاش من الخزنة'], ['bank_transfer', '🏦 تحويل بنكي'], ['card', '💳 كارت'], ['wallet', '📱 محفظة'], ['cheque', '🧾 شيك'], ['credit', '🕒 آجل (على حساب المورد)']];
+
   const unitCost = (r) => (+r.pack_price || 0);
   async function stockIn(itemsAll, preset) {
+    const sups = await q(sb.from('clinicos_suppliers').select('id,name').eq('clinic_id', c).eq('active', true).order('name')).catch(() => []);
     formModal('📥 إضافة للمخزن (شراء / رصيد أول المدة)', [
       { k: 'item', t: 'الصنف', type: 'select', req: true, full: true, value: preset, options: itemsAll.map((i) => [i.id, i.name + ' (' + i.unit + ')']) },
       { k: 'qty', t: 'الكمية (بالعبوة)', type: 'number', req: true, step: 'any', value: 1 },
       { k: 'price', t: 'سعر العبوة', type: 'number', step: 'any', value: itemsAll.find((i) => i.id === preset)?.pack_price ?? '' },
       { k: 'loc', t: 'يتحط فين', type: 'select', options: [['store', '🏬 المخزن (احتياطي)'], ['clinic', '🦷 في العيادة على طول']] },
       { k: 'exp', t: 'تاريخ الانتهاء', type: 'date' }, { k: 'lot', t: 'رقم التشغيلة (اختياري)' },
-      { k: 'rec', t: 'سجّلها كمصروف «خامات ومستلزمات» تلقائيًا', type: 'checkbox', value: true }],
+      { k: 'rec', t: 'سجّلها كمصروف «خامات ومستلزمات» تلقائيًا', type: 'checkbox', value: true },
+      { k: 'sup', t: 'المورد', type: 'select', options: [['', '— بدون —'], ...sups.map((x) => [x.id, x.name])] },
+      { k: 'pm', t: 'اتدفعت إزاي', type: 'select', value: 'cash', options: PAYM }],
     async (v) => {
       const r = await rpc('clinicos_stock_in', { p_branch: b, p_item: v.item, p_qty: +v.qty, p_unit_price: v.price === '' ? null : +v.price, p_lot: v.lot || null, p_expires: v.exp || null,
-        p_record_expense: !!v.rec, p_supplier: null, p_location: v.loc, p_note: null });
-      toast('اتضاف للمخزن' + (r.expense ? ' واتسجل مصروف ' + money(r.amount) : '')); draw();
+        p_record_expense: !!v.rec, p_supplier: v.sup || null, p_location: v.loc, p_note: null, p_payment_method: v.pm || 'cash' });
+      toast('اتضاف للمخزن' + (r.expense ? ' واتسجل مصروف ' + money(r.amount) : r.bill ? ' واتسجل ' + money(r.amount) + ' على حساب المورد' : '')); draw();
     }, 'إضافة');
   }
   function move(r, from, to) {
@@ -111,8 +116,17 @@ export async function inventoryPage() {
         rows, 'مفيش أصناف — ضيفها هنا أو من «التسعير ← 📥 التكلفة من شيت التكاليف»'));
   }
   async function sup() {
-    const rows = await q(sb.from('clinicos_suppliers').select('*').eq('clinic_id', c).order('name'));
-    return h('div', {}, h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: () => formModal('مورد جديد', [
+    const [rows, bals] = await Promise.all([q(sb.from('clinicos_suppliers').select('*').eq('clinic_id', c).order('name')), rpc('clinicos_supplier_balances', { p_branch: b }).catch(() => [])]);
+    const owed = bals.reduce((a, x) => a + +x.balance, 0);
+    const balCard = bals.length ? h('div', { class: 'card', style: 'margin-bottom:10px' }, h('h3', { style: 'margin-top:0' }, '🧾 حسابات الموردين (فرع ' + state.branch.name + ')' + (owed > 0 ? ' — عليك ' + money(owed) : '')),
+      table([{ t: 'المورد', k: 'supplier' }, { t: 'مشتريات آجل', f: (x) => money(x.billed) }, { t: 'اتدفع', f: (x) => money(x.paid) },
+        { t: 'الباقي عليك', f: (x) => h('b', { style: +x.balance > 0 ? 'color:#b42318' : '' }, money(x.balance)) },
+        { t: '', f: (x) => +x.balance > 0 && (can('purchasing.manage') || can('expenses.write')) ? h('button', { class: 'btn sm primary', onclick: () => formModal('💸 سداد للمورد ' + x.supplier, [
+          { k: 'amt', t: 'المبلغ', type: 'number', req: true, step: 'any', value: x.balance },
+          { k: 'pm', t: 'طريقة الدفع', type: 'select', value: 'cash', options: PAYM.filter((m) => m[0] !== 'credit') },
+          { k: 'ref', t: 'رقم الإيصال / التحويل (اختياري)' }, { k: 'note', t: 'ملاحظة', full: true }],
+          async (v) => { await rpc('clinicos_pay_supplier', { p_branch: b, p_supplier: x.supplier_id, p_amount: +v.amt, p_method: v.pm, p_reference: v.ref || null, p_note: v.note || null }); toast('اتسجل السداد كمصروف'); draw(); }, 'سداد') }, '💸 سداد') : '' }], bals)) : null;
+    return h('div', {}, balCard, h('button', { class: 'btn primary', style: 'margin-bottom:10px', onclick: () => formModal('مورد جديد', [
       { k: 'name', t: 'الاسم', req: true, full: true }, { k: 'phone', t: 'التليفون' }, { k: 'email', t: 'البريد', type: 'email' }, { k: 'address', t: 'العنوان', full: true }],
       async (v) => { await q(sb.from('clinicos_suppliers').insert({ clinic_id: c, name: v.name, phone: v.phone || null, email: v.email || null, address: v.address || null })); draw(); }) }, '＋ مورد'),
       table([{ t: 'المورد', k: 'name' }, { t: 'التليفون', f: (r) => r.phone || '—' }, { t: 'البريد', f: (r) => r.email || '—' }, { t: 'العنوان', f: (r) => r.address || '—' }], rows, 'لا يوجد موردين'));
@@ -149,8 +163,9 @@ export async function inventoryPage() {
         table([{ t: 'الصنف', f: (l) => l.clinicos_inventory_items?.name }, { t: 'المطلوب', k: 'quantity' }, { t: 'المستلم', k: 'received_qty' }, { t: 'سعر الوحدة', f: (l) => money(l.unit_cost) },
           { t: '', f: (l) => ['ordered', 'partially_received'].includes(p.status) && l.received_qty < l.quantity ? h('button', { class: 'btn sm', onclick: () => formModal('استلام ' + l.clinicos_inventory_items?.name, [
             { k: 'qty', t: 'الكمية المستلمة', type: 'number', req: true, value: l.quantity - l.received_qty, step: 'any' }, { k: 'lot', t: 'رقم التشغيلة', req: true, value: 'PO' + p.po_number },
-            { k: 'exp', t: 'تاريخ الانتهاء', type: 'date' }, { k: 'exp_rec', t: 'تسجيلها كمصروف خامات تلقائيًا', type: 'checkbox', value: true }],
-            async (v) => { await rpc('clinicos_receive_po_line', { p_line: l.id, p_qty: +v.qty, p_lot_code: v.lot, p_expires: v.exp || null, p_record_expense: !!v.exp_rec }); toast('تم الاستلام وإضافته للمخزن'); draw(); }) }, '📥 استلام') : '' }], ls)));
+            { k: 'exp', t: 'تاريخ الانتهاء', type: 'date' }, { k: 'exp_rec', t: 'تسجيلها كمصروف خامات تلقائيًا', type: 'checkbox', value: true },
+            { k: 'pm', t: 'اتدفعت إزاي', type: 'select', value: p.supplier_id ? 'credit' : 'cash', options: p.supplier_id ? PAYM : PAYM.filter((x) => x[0] !== 'credit') }],
+            async (v) => { await rpc('clinicos_receive_po_line', { p_line: l.id, p_qty: +v.qty, p_lot_code: v.lot, p_expires: v.exp || null, p_record_expense: !!v.exp_rec, p_payment_method: v.pm || 'credit' }); toast('تم الاستلام وإضافته للمخزن'); draw(); }) }, '📥 استلام') : '' }], ls)));
     }
     if (!rows.length) wrap.append(h('div', { class: 'empty' }, 'لا توجد أوامر شراء'));
     return wrap;
