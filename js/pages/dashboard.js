@@ -61,7 +61,8 @@ export async function dashboardPage() {
       h('button', { class: 'btn primary', onclick: () => run(() => punch('in', c, b), 'تم تسجيل الحضور') }, '✅ تسجيل حضور'),
       h('button', { class: 'btn', onclick: () => run(() => punch('out', c, b), 'تم تسجيل الانصراف') }, '🚪 تسجيل انصراف'))) : null;
 
-  return h('div', {}, setup, cashOpen ? h('div', { class: 'alert' }, '🔐 ' + cashOpen + ' — ', h('a', { href: '#/cash' }, 'افتح تقفيل الخزنة')) : null,
+  const conflictsN = state.clinic.role === 'owner' ? (await rpc('clinicos_permission_conflicts', { p_clinic: c }).catch(() => [])).length : 0;
+  return h('div', {}, setup, conflictsN ? h('div', { class: 'alert', style: 'background:#fff7ed;color:#9a3412' }, `⚠️ فيه ${conflictsN} تعارض في صلاحيات الموظفين (نفس الشخص بيحصّل وبيصرف) — `, h('a', { href: '#/staff' }, 'راجع الصلاحيات')) : null, cashOpen ? h('div', { class: 'alert' }, '🔐 ' + cashOpen + ' — ', h('a', { href: '#/cash' }, 'افتح تقفيل الخزنة')) : null,
     follow ? h('div', { class: 'alert', style: 'background:#fff7ed;color:#9a3412' }, `📞 فيه ${follow} مريض محتاج متابعة (استدعاء، خطة علاج ما بدأتش، أو جلسة باكدج) — `, h('a', { href: '#/followup' }, 'افتح المتابعة')) : null,
     transfers ? h('div', { class: 'alert' }, `🔁 فيه ${transfers} طلب تحويل مريض لطبيب تاني مستني موافقتك — افتح الجرس 🔔 أو ملف المريض ← «تحويل لطبيب»`) : null, online ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `🌐 لديك ${online} طلب حجز أونلاين جديد — `, h('a', { href: '#/appointments' }, 'مراجعة وتأكيد')) : null, joins ? h('div', { class: 'alert', style: 'background:#e6f6f4;color:#0f766e' }, `👥 لديك ${joins} طلب انضمام جديد من موظفين — `, h('a', { href: '#/staff' }, 'مراجعة الطلبات')) : null, stats, attendance,
     can('appointments.read') ? h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'مواعيد اليوم'), h('span', { class: 'spacer' }), h('a', { href: '#/appointments', class: 'btn sm' }, 'كل المواعيد')),

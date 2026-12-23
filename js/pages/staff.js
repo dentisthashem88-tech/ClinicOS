@@ -60,7 +60,14 @@ export async function staffPage() {
       modal('الفروع المسموحة لـ ' + m.email, body, []);
     };
 
-    wrap.replaceChildren(
+    const conflicts = state.clinic.role === 'owner' ? await rpc('clinicos_permission_conflicts', { p_clinic: c }).catch(() => []) : [];
+    const PERM_AR = { 'expenses.write': 'تسجيل المصروفات', 'inventory.write': 'إدخال المخزن والمشتريات', 'purchasing.manage': 'أوامر الشراء', 'pricing.manage': 'تغيير الأسعار' };
+    const conflictCard = conflicts.length ? h('div', { class: 'card', style: 'border:2px solid #f59e0b' },
+      h('h2', { style: 'margin-top:0' }, '⚠️ فصل المهام المالية'),
+      h('p', { class: 'muted', style: 'font-size:13px' }, 'الموظف اللي بيستلم فلوس المرضى مينفعش يكون هو نفسه اللي بيصرف منها أو بيسجّل مشتريات أو بيغيّر الأسعار — ده أكتر باب للغلط والتلاعب. شيل الصلاحية التانية، أو خليها لحد غيره.'),
+      table([{ t: 'الموظف', f: (x) => h('b', {}, x.name || '—') }, { t: 'الدور', f: (x) => ROLE_AR[x.role] || x.role }, { t: 'المشكلة', k: 'label' },
+        { t: '', f: (x) => h('button', { class: 'btn sm danger', onclick: () => run(async () => { await rpc('clinicos_set_member_permission', { p_clinic: c, p_user: x.user_id, p_perm: x.remove_perm, p_granted: false }); draw(); }, 'اتشالت الصلاحية') }, 'شيل «' + (PERM_AR[x.remove_perm] || x.remove_perm) + '»') }], conflicts)) : null;
+    wrap.replaceChildren(conflictCard,
       joinCard,
       pending.length ? h('div', { class: 'card' }, h('h2', {}, '⏳ في انتظار الاعتماد'), table([{ t: 'البريد', k: 'email' }, { t: 'الدور', f: (r) => ROLE_AR[r.role] },
         { t: '', f: (r) => h('button', { class: 'btn sm primary', onclick: () => run(async () => { await rpc('clinicos_approve_staff', { p_clinic: c, p_user: r.user_id }); draw(); }, 'تم الاعتماد — حدد الفروع المسموحة له') }, 'اعتماد') }], pending)) : null,
