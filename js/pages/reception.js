@@ -14,7 +14,7 @@ export async function receptionPage() {
     const day = start.toLocaleDateString('en-CA');
     const res = await cachedLoad(`reception:${b}:${day}`, async () => {
       const [appts, ppl, recv, future, docs] = await Promise.all([
-        q(sb.from('clinicos_appointments').select('id,starts_at,ends_at,status,doctor_id,patient_id,reason,patients(full_name,phone,file_number)').eq('branch_id', b)
+        q(sb.from('clinicos_appointments').select('id,starts_at,ends_at,status,doctor_id,patient_id,reason,patients!clinicos_appointments_patient_id_fkey(full_name,phone,file_number)').eq('branch_id', b)
           .gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at')),
         members().catch(() => []),
         can('billing.read') ? rpc('clinicos_receivables', { p_clinic: state.clinic.clinic_id, p_branch: b }) : [],
