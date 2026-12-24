@@ -1,7 +1,7 @@
-import { LEGAL_VERSION } from './legal.js?v=6071c3a-2612240956';
+import { LEGAL_VERSION } from './legal.js?v=47df7cb-2612241044';
 /* supabase-js 2.45.4 is served from our own site (js/vendor) so an outside CDN outage can't stop the app */
 const { createClient } = window.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=6071c3a-2612240956';
+import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=47df7cb-2612241044';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -61,7 +61,7 @@ function trTree(n) {
 }
 export const i18nReady = (async () => {
   if (lang() !== 'en') return;
-  try { DICT = (await import('./i18n/en.js?v=6071c3a-2612240956')).default; } catch { return; }
+  try { DICT = (await import('./i18n/en.js?v=47df7cb-2612241044')).default; } catch { return; }
   const de = document.documentElement; de.lang = 'en'; de.dir = 'ltr'; de.classList.add('lang-en');
   // English digits and month names everywhere the screens format numbers and dates
   for (const [P, m] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString'], [Date.prototype, 'toLocaleTimeString']]) {
@@ -128,9 +128,9 @@ const MSG = {
   'not authorized for lab order': 'مش مسموحلك تعدّل طلبات المعمل',
   'doctor compensation missing': 'حدد نسبة الطبيب الأول',
   'doctor required': 'اختار الطبيب — كل موعد لازم يبقى على طبيب عشان يظهر عنده',
+  'discount above allowed limit': 'الخصم أكبر من الحد المسموح في العيادة — اطلب من المالك يعمله أو يرفع الحد من الإعدادات',
   'cash day closed': 'يوم الخزنة ده اتقفل — افتحه الأول من «الخزنة» (إعادة فتح اليوم) وبعدين سجّل الحركة',
   'package sessions already used': 'الباقة اللي على الفاتورة دي اتاخد منها جلسات — ألغي الجلسات الأول من صفحة الباقات',
-  'doctor busy at this time': 'الطبيب عنده موعد تاني في نفس الوقت — اختار وقت تاني أو طبيب تاني',
   'invalid timezone': 'التوقيت ده مش معروف',
   'later day already closed': 'فيه يوم بعده اتقفل قبل كده — مينفعش تقفل يوم قديم بعده',
   'eta not enabled': 'الفاتورة الإلكترونية مش مفعّلة — فعّلها من الإعدادات',
@@ -483,7 +483,7 @@ export async function ensureLegal(app) {
       h('ul', {}, h('li', {}, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام واتفاقية معالجة البيانات')), h('li', {}, h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))),
       h('label', { class: 'row', style: 'gap:8px;align-items:flex-start' }, chk, h('span', {}, 'قرأت وأوافق على شروط الاستخدام وسياسة الخصوصية (إصدار ' + LEGAL_VERSION + ')')),
       btn,
-      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=6071c3a-2612240956')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=47df7cb-2612241044')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
   });
 }
 
@@ -522,7 +522,7 @@ export async function medAlerts(ids) {
 export const alertLine = (txt) => txt ? h('div', { class: 'med-alert', role: 'alert', 'data-notr': '', style: 'background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;margin:4px 0' }, txt) : null;
 
 /* build version, rewritten by tools/stamp.py on every release */
-export const APP_VERSION = '6071c3a-2612240956';
+export const APP_VERSION = '47df7cb-2612241044';
 
 /* date with the weekday, for date-only values like work_date: «الخميس ٢٤/١٢/٢٠٢٦» */
 export const WEEKDAYS_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];

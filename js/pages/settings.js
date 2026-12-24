@@ -1,9 +1,9 @@
-import { TIMEZONES, deviceTz } from '../core.js?v=6071c3a-2612240956';
-import { etaCard } from './etasettings.js?v=6071c3a-2612240956';
-import { updateAppIcon } from '../appicon.js?v=6071c3a-2612240956';
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js?v=6071c3a-2612240956';
-import { branchCheckinCard, hrPolicyCard } from './attendance.js?v=6071c3a-2612240956';
-import { onlineSlotsCard, copyLink } from './onlineslots.js?v=6071c3a-2612240956';
+import { TIMEZONES, deviceTz } from '../core.js?v=47df7cb-2612241044';
+import { etaCard } from './etasettings.js?v=47df7cb-2612241044';
+import { updateAppIcon } from '../appicon.js?v=47df7cb-2612241044';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js?v=47df7cb-2612241044';
+import { branchCheckinCard, hrPolicyCard } from './attendance.js?v=47df7cb-2612241044';
+import { onlineSlotsCard, copyLink } from './onlineslots.js?v=47df7cb-2612241044';
 
 export async function settingsPage() {
   const c = state.clinic.clinic_id;
@@ -89,6 +89,10 @@ export async function settingsPage() {
           onchange: (e) => run(async () => { await rpc('clinicos_set_doctor_scope', { p_clinic: c, p_on: e.target.checked }); }, e.target.checked ? 'كل طبيب هيشوف مرضاه ومواعيده بس' : 'الأطباء هيشوفوا كل مرضى العيادة') }),
           'كل طبيب يشوف مرضاه ومواعيده بس'),
         h('p', { class: 'muted' }, 'مرضى الطبيب = اللي ليهم موعد معاه، أو خطة علاج أو كشف كتبه، أو اللي سجّلهم بنفسه. الاستقبال والمدير والمالك بيشوفوا الكل. عشان الطبيب يشوف مريض جديد، احجزله موعد مع الطبيب ده.')) : null,
+      state.clinic.role === 'owner' ? h('div', { class: 'card' }, h('h2', {}, '🏷️ أقصى خصم مسموح'),
+        h('div', { class: 'row' }, (() => { const inp = h('input', { type: 'number', min: 0, max: 100, step: 'any', value: s.max_discount_percent ?? 20, style: 'max-width:110px' });
+          return [inp, '%', h('button', { class: 'btn primary', onclick: () => run(async () => { await rpc('clinicos_set_max_discount', { p_clinic: c, p_percent: +inp.value }); draw(); }, 'تم الحفظ') }, 'حفظ')]; })()),
+        h('p', { class: 'muted' }, 'أي حد غيرك (استقبال، طبيب، مدير) مش هيقدر يدي خصم على بند في الفاتورة أكبر من النسبة دي. إنت تقدر دايمًا، ونائب المالك كمان. وعشان تسمح لموظف معين يدي خصم أكبر، فعّل له صلاحية «خصم أكبر من الحد المسموح» من صفحة الموظفين.')) : null,
       waCard(c, s, waSt, wa, draw),
       ...((state.clinic.modules || []).includes('hr') ? [await branchCheckinCard(), hrPolicyCard(s)] : []),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, 'الخدمات وأسعار الفروع'), h('span', { class: 'spacer' }),

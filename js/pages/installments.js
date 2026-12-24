@@ -1,5 +1,5 @@
 /* Installment plans for a patient's balance. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, badge, confirmReason } from '../core.js?v=6071c3a-2612240956';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, badge, confirmReason } from '../core.js?v=47df7cb-2612241044';
 
 const METHOD = [['cash', 'كاش'], ['card', 'فيزا'], ['bank', 'تحويل بنكي'], ['wallet', 'محفظة']];
 export const payInstallment = (x, after) => formModal(`💵 تحصيل ${x.seq === 0 ? 'المقدم' : 'القسط ' + x.seq} — ${money(x.amount)}`, [

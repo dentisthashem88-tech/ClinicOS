@@ -1,7 +1,7 @@
 // Anatomical dental chart (odontogram): two arches seen from above, each tooth drawn with its own shape,
 // coloured by its condition. Pick a condition from the toolbar and tap teeth to mark several at once,
 // or tap one tooth to see its details and history.
-import { sb, can, h, q, rpc, toast, errText, dt, modal, form, formData } from '../core.js?v=6071c3a-2612240956';
+import { sb, can, h, q, rpc, toast, errText, dt, modal, form, formData } from '../core.js?v=47df7cb-2612241044';
 
 export const CONDITIONS = [['healthy', 'سليم'], ['caries', 'تسوس'], ['filled', 'حشو'], ['root_canal', 'علاج عصب'], ['crown', 'تاج'], ['bridge_abutment', 'دعامة جسر'],
   ['bridge_pontic', 'جسم جسر'], ['implant', 'زرعة'], ['post_core', 'وتد'], ['veneer', 'فينير'], ['extraction_needed', 'يحتاج خلع'], ['extracted', 'تم خلعه'],

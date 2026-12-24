@@ -4,7 +4,7 @@
  *   on the device, and sent in order as soon as the internet is back. Nothing is lost if the page is closed.
  * - Each queued payment carries its own reference (OFF-…), and each booking is checked before it is sent,
  *   so an action is never recorded twice even if the connection drops in the middle of sending. */
-import { sb, state, h, rpc, q, toast, errText } from './core.js?v=6071c3a-2612240956';
+import { sb, state, h, rpc, q, toast, errText } from './core.js?v=47df7cb-2612241044';
 
 const scope = () => `${state.user?.id || 'u'}:${state.clinic?.clinic_id || 'c'}`;
 const KEY_OUT = () => 'clinicos_outbox:' + scope();
