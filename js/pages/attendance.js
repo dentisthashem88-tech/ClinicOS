@@ -1,5 +1,5 @@
 /* Attendance rules: location / QR check-in, late-early-overtime-absence adjustments with owner approval. */
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV } from '../core.js?v=d1e03aa-2612240943';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw } from '../core.js?v=c24f2c2-2612240952';
 
 /* ---------- phone helpers ---------- */
 export function getPos() {
@@ -96,9 +96,9 @@ export async function adjustmentsTab({ c, emps, draw }) {
           [['pending', 'المعلّقة'], ['approved', 'المؤكدة'], ['waived', 'الملغية'], ['all', 'الكل']].map(([v, t]) => h('option', { value: v, selected: v === filter }, t))),
         h('span', { class: 'spacer' }),
         isOwner && pendIds.length ? h('button', { class: 'btn primary', onclick: () => { if (confirm(`تأكيد كل البنود المعلّقة (${pendIds.length}) بالمبالغ المحسوبة؟`)) decide(pendIds, 'approve'); } }, `✅ تأكيد كل المعلّق (${pendIds.length})`) : null,
-        exportBtn('تصدير', async () => exportCSV('attendance-adjustments-' + month, [{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', k: 'work_date' }, { t: 'النوع', f: (r) => KIND[r.kind] },
+        exportBtn('تصدير', async () => exportCSV('attendance-adjustments-' + month, [{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] },
           { t: 'دقائق', k: 'minutes' }, { t: 'المحسوب', k: 'computed_amount' }, { t: 'المعتمد', k: 'approved_amount' }, { t: 'الحالة', f: (r) => ADJ_ST[r.status][0] }, { t: 'ملاحظة', k: 'note' }], rows))),
-      table([{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] },
+      table([{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] },
         { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
         { t: 'المحسوب', f: (r) => money(r.computed_amount) },
         { t: 'المعتمد', f: (r) => r.status === 'pending' ? '—' : h('b', {}, money(r.approved_amount)) },
@@ -122,7 +122,7 @@ export async function adjustmentsTab({ c, emps, draw }) {
 export async function myAdjustments(empId) {
   const rows = await q(sb.from('clinicos_attendance_adjustments').select('*').eq('employee_id', empId).gte('work_date', daysAgo(62)).order('work_date', { ascending: false }));
   return h('div', {}, h('h3', {}, 'الخصومات والإضافي (آخر شهرين)'),
-    table([{ t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] }, { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
+    table([{ t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] }, { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
       { t: 'المبلغ', f: (r) => money(r.status === 'pending' ? r.computed_amount : r.approved_amount) }, { t: 'الحالة', f: (r) => badge(...ADJ_ST[r.status]) }], rows, 'لا يوجد'));
 }
 

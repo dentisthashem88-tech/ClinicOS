@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#0f766e" />
   <link rel="icon" href="assets/icon.svg" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="assets/style.css?v=d1e03aa-2612240943" />
+  <link rel="stylesheet" href="assets/style.css?v=c24f2c2-2612240952" />
   <style>
     body{background:linear-gradient(180deg,#e6f6f4 0,#f4f6f8 320px)}
     .wrap{max-width:560px;margin:0 auto;padding:18px}
@@ -25,10 +25,10 @@
 <body>
   <div class="wrap" id="app"><div class="splash">جارِ التحميل…</div></div>
   <div id="toasts"></div>
-  <script src="js/vendor/supabase.js?v=d1e03aa-2612240943"></script>
+  <script src="js/vendor/supabase.js?v=c24f2c2-2612240952"></script>
   <script type="module">
     const { createClient } = window.supabase;
-    import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js?v=d1e03aa-2612240943';
+    import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js?v=c24f2c2-2612240952';
     for (const m of ['replaceChildren', 'append', 'prepend']) { const o = Element.prototype[m]; Element.prototype[m] = function (...n) { return o.apply(this, n.filter((x) => x != null && x !== false)); }; }
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
     const app = document.getElementById('app');

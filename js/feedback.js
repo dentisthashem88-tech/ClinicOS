@@ -1,5 +1,5 @@
 /* Floating «ملاحظاتك» button: any user sends an idea, a problem or a question straight to the platform team. */
-import { state, h, rpc, toast, formModal } from './core.js?v=d1e03aa-2612240943';
+import { state, h, rpc, toast, formModal } from './core.js?v=c24f2c2-2612240952';
 
 export function feedbackButton() {
   return h('button', { class: 'feedback-fab', title: 'ابعت ملاحظة أو مشكلة', 'aria-label': 'ملاحظاتك',

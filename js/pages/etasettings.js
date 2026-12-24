@@ -1,6 +1,6 @@
 /* Settings ← e-invoice (ETA): taxpayer data, API credentials (stored in Vault), signer, service codes. */
-import { sb, state, h, q, rpc, run, toast, formModal, table, badge, errText } from '../core.js?v=d1e03aa-2612240943';
-import { signerPing } from '../eta.js?v=d1e03aa-2612240943';
+import { sb, state, h, q, rpc, run, toast, formModal, table, badge, errText } from '../core.js?v=c24f2c2-2612240952';
+import { signerPing } from '../eta.js?v=c24f2c2-2612240952';
 
 const RAW = 'https://raw.githubusercontent.com/dentisthashem88-tech/clinicos/main/tools/eta-signer/';
 const TAX = [['V003', 'معفاة (خدمات طبية) — 0%'], ['V009', 'خاضعة — 14%'], ['V004', 'غير خاضعة — 0%']];

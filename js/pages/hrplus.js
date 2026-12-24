@@ -1,5 +1,5 @@
 /* HR extras: leave balances, weekly shift roster, monthly targets with bonus. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, badge, waLink } from '../core.js?v=d1e03aa-2612240943';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, badge, waLink } from '../core.js?v=c24f2c2-2612240952';
 
 const DAYN = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const ymd = (x) => x.toLocaleDateString('en-CA');

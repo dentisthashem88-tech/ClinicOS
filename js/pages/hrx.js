@@ -1,5 +1,5 @@
 /* HR extras: doctors vs staff filter, today board (attendance on behalf), doctor day-off, payslip lines & reviews, monthly report. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, tm, statusBadge, badge, today, doctors, errText } from '../core.js?v=d1e03aa-2612240943';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, tm, statusBadge, badge, today, doctors, errText } from '../core.js?v=c24f2c2-2612240952';
 
 export const DAYS = [[6, 'سبت'], [0, 'أحد'], [1, 'إتنين'], [2, 'تلات'], [3, 'أربع'], [4, 'خميس'], [5, 'جمعة']];
 export const PAY = { salary: 'مرتب ثابت', commission: 'نسبة فقط', both: 'مرتب + نسبة' };

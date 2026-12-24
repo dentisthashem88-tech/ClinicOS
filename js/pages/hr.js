@@ -1,7 +1,7 @@
-import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=d1e03aa-2612240943';
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText } from '../core.js?v=d1e03aa-2612240943';
-import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=d1e03aa-2612240943';
-import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=d1e03aa-2612240943';
+import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=c24f2c2-2612240952';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=c24f2c2-2612240952';
+import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=c24f2c2-2612240952';
+import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=c24f2c2-2612240952';
 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
@@ -30,7 +30,7 @@ export async function hrPage() {
       h('button', { class: 'btn', onclick: () => run(async () => { await punch('out', c, b); draw(); }, 'تم تسجيل الانصراف') }, '🚪 انصراف'),
       h('button', { class: 'btn', onclick: () => leaveForm(null) }, '🌴 طلب إجازة / إذن')),
       h('p', { class: 'muted', style: 'font-size:13px' }, 'لو العيادة طالبة كود QR: امسح الكود المعلّق في العيادة بكاميرا الموبايل. لو اتأخرت أو هتمشي بدري بإذن، اطلب "إذن تأخير" أو "إذن انصراف مبكر" عشان ما يتخصمش.'),
-      h('h3', {}, 'آخر 31 يوم'), table([{ t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'حضور', f: (r) => tm(r.check_in) }, { t: 'انصراف', f: (r) => tm(r.check_out) },
+      h('h3', {}, 'آخر 31 يوم'), table([{ t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: (r) => tm(r.check_in) }, { t: 'انصراف', f: (r) => tm(r.check_out) },
         { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تأخير', f: (r) => r.late_minutes ? r.late_minutes + ' د' : '' },
         { t: 'بدري', f: (r) => r.early_minutes ? r.early_minutes + ' د' : '' }, { t: 'إضافي', f: (r) => r.overtime_minutes ? r.overtime_minutes + ' د' : '' }], att),
       await myMonthReport(c),
@@ -98,7 +98,7 @@ export async function hrPage() {
       const names = Object.fromEntries(es.map((e) => [e.id, e.full_name])); const nameSet = new Set(es.map((e) => e.full_name));
       box.replaceChildren(await todayBoard({ c, list: es, redraw: load }), h('h3', {}, 'ملخص الشهر'), table([{ t: 'الموظف', k: 'full_name' }, { t: 'أيام حضور', k: 'present_days' }, { t: 'أيام تأخير', k: 'late_days' },
         { t: 'غياب', k: 'absent_days' }, { t: 'إجازات', k: 'leave_days' }, { t: 'دقائق تأخير', k: 'late_minutes' }, { t: 'ساعات عمل', k: 'worked_hours' }], sum.filter((x) => who === 'all' || nameSet.has(x.full_name))),
-        h('h3', {}, 'السجل اليومي'), table([{ t: 'اليوم', f: (r) => d(r.work_date) }, { t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'حضور', f: (r) => tm(r.check_in) },
+        h('h3', {}, 'السجل اليومي'), table([{ t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'حضور', f: (r) => tm(r.check_in) },
           { t: 'انصراف', f: (r) => tm(r.check_out) }, { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'الطريقة', f: (r) => r.method === 'manual' ? 'يدوي' + (r.corrected ? ' (معدّل)' : '') : (PROOF[r.proof] || 'ذاتي') + (r.check_in_dist_m != null ? ` (${r.check_in_dist_m} م)` : '') }], rows));
     };
     const es = await emps();
