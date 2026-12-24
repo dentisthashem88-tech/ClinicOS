@@ -1,5 +1,5 @@
 /* Attendance rules: location / QR check-in, late-early-overtime-absence adjustments with owner approval. */
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw } from '../core.js?v=c24f2c2-2612240952';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=6071c3a-2612240956';
 
 /* ---------- phone helpers ---------- */
 export function getPos() {
@@ -70,8 +70,11 @@ export async function adjustmentsTab({ c, emps, draw }) {
   const range = () => { const m0 = month + '-01'; const end = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate(); return [m0, month + '-' + String(end).padStart(2, '0')]; };
   const load = async () => {
     const [from, to] = range();
-    const [rows, es] = await Promise.all([q(sb.from('clinicos_attendance_adjustments').select('*').eq('clinic_id', c).gte('work_date', from).lte('work_date', to).order('work_date')), emps()]);
+    const [rows, es, att] = await Promise.all([q(sb.from('clinicos_attendance_adjustments').select('*').eq('clinic_id', c).gte('work_date', from).lte('work_date', to).order('work_date')), emps(),
+      q(sb.from('clinicos_attendance').select('employee_id,work_date,check_in,check_out').eq('clinic_id', c).gte('work_date', from).lte('work_date', to)).catch(() => [])]);
     const names = Object.fromEntries(es.map((e) => [e.id, e.full_name]));
+    const punch = Object.fromEntries(att.map((a) => [a.employee_id + '|' + a.work_date, a]));
+    const inT = (r) => tm(punch[r.employee_id + '|' + r.work_date]?.check_in) || '—', outT = (r) => tm(punch[r.employee_id + '|' + r.work_date]?.check_out) || '—';
     const shown = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
     const decide = (ids, action, amount = null, note = null) => run(async () => { await rpc('clinicos_hr_decide', { p_ids: ids, p_action: action, p_amount: amount, p_note: note }); load(); },
       { approve: 'تم التأكيد', waive: 'تم الإلغاء', reopen: 'رجع للمراجعة' }[action]);
@@ -96,9 +99,9 @@ export async function adjustmentsTab({ c, emps, draw }) {
           [['pending', 'المعلّقة'], ['approved', 'المؤكدة'], ['waived', 'الملغية'], ['all', 'الكل']].map(([v, t]) => h('option', { value: v, selected: v === filter }, t))),
         h('span', { class: 'spacer' }),
         isOwner && pendIds.length ? h('button', { class: 'btn primary', onclick: () => { if (confirm(`تأكيد كل البنود المعلّقة (${pendIds.length}) بالمبالغ المحسوبة؟`)) decide(pendIds, 'approve'); } }, `✅ تأكيد كل المعلّق (${pendIds.length})`) : null,
-        exportBtn('تصدير', async () => exportCSV('attendance-adjustments-' + month, [{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] },
+        exportBtn('تصدير', async () => exportCSV('attendance-adjustments-' + month, [{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: inT }, { t: 'انصراف', f: outT }, { t: 'النوع', f: (r) => KIND[r.kind] },
           { t: 'دقائق', k: 'minutes' }, { t: 'المحسوب', k: 'computed_amount' }, { t: 'المعتمد', k: 'approved_amount' }, { t: 'الحالة', f: (r) => ADJ_ST[r.status][0] }, { t: 'ملاحظة', k: 'note' }], rows))),
-      table([{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] },
+      table([{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: inT }, { t: 'انصراف', f: outT }, { t: 'النوع', f: (r) => KIND[r.kind] },
         { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
         { t: 'المحسوب', f: (r) => money(r.computed_amount) },
         { t: 'المعتمد', f: (r) => r.status === 'pending' ? '—' : h('b', {}, money(r.approved_amount)) },
@@ -120,9 +123,12 @@ export async function adjustmentsTab({ c, emps, draw }) {
 
 /** "My adjustments" list for the employee's own tab. */
 export async function myAdjustments(empId) {
-  const rows = await q(sb.from('clinicos_attendance_adjustments').select('*').eq('employee_id', empId).gte('work_date', daysAgo(62)).order('work_date', { ascending: false }));
+  const [rows, att] = await Promise.all([q(sb.from('clinicos_attendance_adjustments').select('*').eq('employee_id', empId).gte('work_date', daysAgo(62)).order('work_date', { ascending: false })),
+    q(sb.from('clinicos_attendance').select('work_date,check_in,check_out').eq('employee_id', empId).gte('work_date', daysAgo(62))).catch(() => [])]);
+  const punch = Object.fromEntries(att.map((a) => [a.work_date, a]));
   return h('div', {}, h('h3', {}, 'الخصومات والإضافي (آخر شهرين)'),
-    table([{ t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'النوع', f: (r) => KIND[r.kind] }, { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
+    table([{ t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: (r) => tm(punch[r.work_date]?.check_in) || '—' }, { t: 'انصراف', f: (r) => tm(punch[r.work_date]?.check_out) || '—' },
+      { t: 'النوع', f: (r) => KIND[r.kind] }, { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
       { t: 'المبلغ', f: (r) => money(r.status === 'pending' ? r.computed_amount : r.approved_amount) }, { t: 'الحالة', f: (r) => badge(...ADJ_ST[r.status]) }], rows, 'لا يوجد'));
 }
 

@@ -1,13 +1,13 @@
-import { installmentsTab } from './installments.js?v=c24f2c2-2612240952';
-import { packagesTab, aestheticTab, photosTab } from './derma.js?v=c24f2c2-2612240952';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=c24f2c2-2612240952';
-import { setTitle, go } from '../app.js?v=c24f2c2-2612240952';
-import { consentFormHtml } from '../legal.js?v=c24f2c2-2612240952';
-import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=c24f2c2-2612240952';
-import { bookAppointment } from './appointments.js?v=c24f2c2-2612240952';
-import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=c24f2c2-2612240952';
-import { chartTab } from './odontogram.js?v=c24f2c2-2612240952';
-import { transferTab } from './transfer.js?v=c24f2c2-2612240952';
+import { installmentsTab } from './installments.js?v=6071c3a-2612240956';
+import { packagesTab, aestheticTab, photosTab } from './derma.js?v=6071c3a-2612240956';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=6071c3a-2612240956';
+import { setTitle, go } from '../app.js?v=6071c3a-2612240956';
+import { consentFormHtml } from '../legal.js?v=6071c3a-2612240956';
+import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=6071c3a-2612240956';
+import { bookAppointment } from './appointments.js?v=6071c3a-2612240956';
+import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=6071c3a-2612240956';
+import { chartTab } from './odontogram.js?v=6071c3a-2612240956';
+import { transferTab } from './transfer.js?v=6071c3a-2612240956';
 
 export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },
@@ -226,7 +226,7 @@ async function medicalTab(p, redraw) {
 }
 
 /* ---------- dental chart: see odontogram.js ---------- */
-export { CONDITIONS } from './odontogram.js?v=c24f2c2-2612240952';
+export { CONDITIONS } from './odontogram.js?v=6071c3a-2612240956';
 
 /* ---------- treatment plans ---------- */
 async function plansTab(p, redraw) {

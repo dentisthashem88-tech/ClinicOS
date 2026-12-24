@@ -1,5 +1,5 @@
-import { sb, state, h, q, rpc, toast, formModal, money } from '../core.js?v=c24f2c2-2612240952';
-import { MATERIALS, TEMPLATES, suggestTemplate } from '../costlib.js?v=c24f2c2-2612240952';
+import { sb, state, h, q, rpc, toast, formModal, money } from '../core.js?v=6071c3a-2612240956';
+import { MATERIALS, TEMPLATES, suggestTemplate } from '../costlib.js?v=6071c3a-2612240956';
 
 const norm = (s) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
 
