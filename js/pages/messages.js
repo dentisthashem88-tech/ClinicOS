@@ -1,4 +1,4 @@
-import { sb, state, h, q, rpc, run, toast, table, formModal, dt, statusBadge } from '../core.js?v=9c68fee-2612241052';
+import { sb, state, h, q, rpc, run, toast, table, formModal, dt, statusBadge } from '../core.js?v=946a788-2612241126';
 
 const KIND = { reminder: 'تذكير موعد', confirmation: 'تأكيد حجز', cancellation: 'إلغاء موعد', follow_up: 'متابعة', birthday: 'عيد ميلاد', balance_due: 'رصيد مستحق', custom: 'رسالة خاصة' };
 

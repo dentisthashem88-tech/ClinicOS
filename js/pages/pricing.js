@@ -1,9 +1,9 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js?v=9c68fee-2612241052';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js?v=946a788-2612241126';
 
 const ask = (msg, yes = 'أيوه، احذف') => new Promise((res) => formModal('تأكيد', [{ full: true, node: h('p', { style: 'margin:0' }, msg) }], async () => res(true), yes));
-import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js?v=9c68fee-2612241052';
+import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js?v=946a788-2612241126';
 
-let svcSearch = '', svcGroup = '';
+let svcSearch = '', svcGroup = '', svcFlag = '';
 const svcSel = new Set();
 const norm = (x) => String(x || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -35,6 +35,12 @@ export async function pricingPage() {
       { k: 'auto_consume', t: '📦 اخصم خامات الخدمة من المخزن تلقائيًا لما الفاتورة تتصدر (من العيادة الأول، والأقدم صلاحية، ومش بيصرف منتهي)', type: 'checkbox', full: true, value: ps.auto_consume !== false },
     ]);
     const noRecipe = rows.filter((r) => !r.materials_count).length;
+    // net profit for the clinic after every cost AND the doctor's share of the price
+    const share = +(hc?.doctor_share ?? ps.doctor_share_percent ?? 0), target = +(hc?.margin ?? ps.target_margin_percent ?? 0);
+    const netOf = (price, r) => { price = +price || 0; if (!price) return null; const doc = price * share / 100; const net = price - +r.total_cost - doc; return { price, doc, net, pct: net / price * 100 }; };
+    const flagOf = (r) => { const n = netOf(r.current_price, r); if (!n) return ''; return n.net < 0 ? 'loss' : n.pct < target - 0.05 ? 'low' : ''; };
+    const lossN = rows.filter((r) => flagOf(r) === 'loss').length, lowN = rows.filter((r) => flagOf(r) === 'low').length;
+    if (svcFlag && !rows.some((r) => flagOf(r) === svcFlag)) svcFlag = '';
     // services list: search, groups, multi-select with bulk actions (Arabic letters normalized: أ/إ/آ=ا، ة=ه، ى=ي)
     const cat = Object.fromEntries(svcCats.map((x) => [x.id, x.category || '']));
     const groups = [...new Set(Object.values(cat).filter(Boolean))].sort((a, z) => a.localeCompare(z, 'ar'));
@@ -84,8 +90,13 @@ export async function pricingPage() {
           { t: 'وقت الكرسي', f: (r) => (r.chair_minutes || r.duration_minutes) + ' د = ' + money(r.overhead_cost) },
           { t: 'التكلفة', f: (r) => h('b', {}, money(r.total_cost)) },
           { t: 'السعر الحالي', f: (r) => h('div', {}, money(r.current_price), ps.auto_reprice ? h('div', { class: 'muted', style: 'font-size:11px' }, manual.has(r.service_id) || (!bsp.some((x) => x.service_id === r.service_id) && +r.current_price > 0) ? '✋ يدوي' : '🔄 تلقائي') : null) },
-          { t: 'الربح', f: (r) => r.current_margin_percent == null ? '—' : h('span', { style: r.current_margin_percent < 0 ? 'color:#c2410c;font-weight:700' : '' }, r.current_margin_percent + '%') },
-          { t: 'المقترح', f: (r) => h('b', {}, money(r.suggested_price)) },
+          { t: 'صافي ليك (بعد الطبيب)', f: (r) => { const n = netOf(r.current_price, r); if (!n) return '—'; const fl = flagOf(r);
+            return h('div', { title: `السعر ${money(n.price)} − التكلفة ${money(r.total_cost)} − الطبيب ${share}% (${money(n.doc)}) = ${money(n.net)}` },
+              h('b', { style: 'color:' + (fl === 'loss' ? '#b91c1c' : fl === 'low' ? '#c2410c' : '#15803d') }, money(n.net) + ' · ' + n.pct.toFixed(0) + '%'),
+              h('div', { style: 'font-size:11px' }, fl === 'loss' ? '🔴 بتخسر' : fl === 'low' ? `🟠 أقل من هدفك ${target}%` : '🟢 تمام'),
+              h('div', { class: 'muted', style: 'font-size:11px' }, 'للطبيب ' + money(n.doc))); } },
+          { t: 'المقترح', f: (r) => { const n = netOf(r.suggested_price, r); return h('div', {}, h('b', {}, money(r.suggested_price)),
+            n ? h('div', { class: 'muted', style: 'font-size:11px' }, `للطبيب ${money(n.doc)} · صافي ليك ${money(n.net)}`) : null); } },
           { t: '', f: (r) => h('div', { class: 'row', style: 'gap:4px;flex-wrap:wrap' },
             h('button', { class: 'btn sm primary', title: 'بيخلي السعر يمشي مع التكلفة تلقائيًا', onclick: () => run(async () => { await rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: null }); draw(); }, 'تم تطبيق السعر المقترح') }, 'تطبيق المقترح'),
             h('button', { class: 'btn sm', onclick: () => formModal('سعر يدوي — ' + r.service_name, [{ k: 'p', t: 'السعر', type: 'number', req: true, value: r.current_price ?? r.suggested_price }],
@@ -99,6 +110,7 @@ export async function pricingPage() {
       const k = norm(svcSearch);
       let list = rows;
       if (svcGroup === '__none') list = list.filter((r) => !cat[r.service_id]); else if (svcGroup) list = list.filter((r) => cat[r.service_id] === svcGroup);
+      if (svcFlag) list = list.filter((r) => flagOf(r) === svcFlag);
       if (k) list = list.filter((r) => norm(r.service_name).includes(k) || norm(r.cost_basis).includes(k) || norm(cat[r.service_id]).includes(k));
       const noneN = rows.filter((r) => !cat[r.service_id]).length;
       const chips = groups.length ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin:6px 0' }, chip('', 'الكل', rows.length),
@@ -112,10 +124,10 @@ export async function pricingPage() {
         h('button', { class: 'btn sm danger', onclick: bulkDelete }, '🗑️ حذف'),
         h('button', { class: 'btn sm', onclick: () => { svcSel.clear(); drawSvc(); } }, '✕ إلغاء الاختيار')) : null;
       const hint = !groups.length && rows.length > 3 ? h('div', { class: 'muted', style: 'font-size:13px;margin:4px 0' }, '💡 علّم على أكتر من خدمة واضغط «📁 حطها في مجموعة» عشان تجمّع الخدمات (حشو، تركيبات، زراعة…) وتسعّرها مع بعض.') : null;
-      const counter = k || svcGroup ? h('div', { class: 'muted', style: 'font-size:13px;margin:4px 0' }, `${list.length} من ${rows.length} خدمة`) : null;
+      const counter = k || svcGroup || svcFlag ? h('div', { class: 'muted', style: 'font-size:13px;margin:4px 0' }, `${list.length} من ${rows.length} خدمة`) : null;
       const emptyMsg = list === rows ? 'مفيش خدمات — اضغط «＋ خدمة جديدة»' : 'مفيش خدمة بالاسم ده';
       let body;
-      if (!k && !svcGroup && groups.length) {
+      if (!k && !svcGroup && !svcFlag && groups.length) {
         const secs = [...groups.map((g) => [g, rows.filter((r) => cat[r.service_id] === g)]), ['', rows.filter((r) => !cat[r.service_id])]].filter(([, l]) => l.length);
         body = secs.map(([g, l]) => h('div', { style: 'margin-top:12px' }, h('h3', { style: 'margin:0 0 4px;font-size:16px' }, g ? `📁 ${g} (${l.length})` : `بدون مجموعة (${l.length})`), mkTable(l, '')));
       } else body = [mkTable(list, emptyMsg)];
@@ -129,6 +141,12 @@ export async function pricingPage() {
         hc ? h('div', { class: 'grid g4' }, ...[['مصاريف ثابتة / شهر', money(hc.monthly_overhead)], ['إهلاك الأجهزة / شهر', money(hc.monthly_depreciation)], ['ساعات العمل / شهر', hc.hours], ['تكلفة الساعة', money(hc.per_hour)]]
           .map(([l, v]) => h('div', { class: 'card stat' }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l)))) : null,
         h('p', { class: 'muted' }, 'تكلفة الخدمة = الخامات (سعر العبوة ÷ عدد المرضى اللي بتكفيهم) + الهالك + المعمل + (وقت الكرسي × تكلفة الساعة). السعر المقترح = التكلفة ÷ (1 − هامش الربح − نسبة الطبيب).'),
+        hc ? h('div', { style: 'background:#f8fafc;border:1px solid #e3e8ee;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.9' },
+          h('b', {}, '✅ اللي داخل في السعر المقترح: '),
+          'الخامات · الهالك · المعمل · الإيجار والفواتير والمرتبات والتسويق (المصاريف الثابتة) · إهلاك الأجهزة · ', h('b', {}, `نصيب الطبيب ${share}%`), ' · ', h('b', {}, `ربحك ${target}%`),
+          +hc.max_doctor_share > +hc.doctor_share_setting ? h('div', { style: 'color:#c2410c' }, `⚠️ فيه طبيب نسبته ${hc.max_doctor_share}% وده أعلى من النسبة المكتوبة (${hc.doctor_share_setting}%) — البرنامج بيسعّر على ${share}% عشان السعر يغطي أعلى نسبة.`) : null,
+          hc.manual && +hc.salaries > +hc.monthly_overhead ? h('div', { style: 'color:#b91c1c' }, `⚠️ مرتبات الموظفين لوحدها ${money(hc.salaries)} في الشهر، أكبر من المصاريف الثابتة اللي كاتبها (${money(hc.monthly_overhead)}) — زوّد الرقم عشان يشمل المرتبات والإيجار والفواتير.`) : null,
+          hc.manual && +hc.salaries > 0 && +hc.salaries <= +hc.monthly_overhead ? h('div', { class: 'muted' }, `اتأكد إن المصاريف الثابتة (${money(hc.monthly_overhead)}) شاملة المرتبات (${money(hc.salaries)} في الشهر) + الإيجار + الكهربا والمياه والنت + التسويق + الصيانة.`) : null) : null,
         f, h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: () => run(async () => {
           const v = formData(f);
           await q(sb.from('clinicos_pricing_settings').update({ monthly_capacity_hours: +v.monthly_capacity_hours, target_margin_percent: +v.target_margin_percent, doctor_share_percent: +v.doctor_share_percent,
@@ -140,6 +158,14 @@ export async function pricingPage() {
         h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px' }, h('h2', { style: 'margin:0' }, '🏷️ الخدمات وأسعارها'), h('span', { class: 'spacer' }),
           h('button', { class: 'btn primary', onclick: () => sheetWizard() }, '📥 التكلفة من شيت التكاليف'),
           h('button', { class: 'btn', onclick: () => newService() }, '＋ خدمة جديدة')),
+        lossN || lowN ? h('div', { class: 'alert', style: 'margin:10px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center' },
+          h('div', { style: 'flex:1 1 260px' }, lossN ? h('div', {}, h('b', { style: 'color:#b91c1c' }, `🔴 ${lossN} خدمة سعرها مش مغطي التكلفة + نصيب الطبيب — يعني بتخسر فيها.`)) : null,
+            lowN ? h('div', {}, `🟠 ${lowN} خدمة بتكسب بس أقل من هدفك ${target}%.`) : null),
+          lossN ? h('button', { class: 'btn sm' + (svcFlag === 'loss' ? ' primary' : ''), onclick: () => { svcFlag = svcFlag === 'loss' ? '' : 'loss'; drawSvc(); } }, svcFlag === 'loss' ? '✕ اعرض الكل' : 'اعرض الخسرانة') : null,
+          lowN ? h('button', { class: 'btn sm' + (svcFlag === 'low' ? ' primary' : ''), onclick: () => { svcFlag = svcFlag === 'low' ? '' : 'low'; drawSvc(); } }, svcFlag === 'low' ? '✕ اعرض الكل' : 'اعرض الأقل من الهدف') : null,
+          lossN ? h('button', { class: 'btn sm primary', onclick: () => ask(`تطبّق السعر المقترح على ${lossN} خدمة خسرانة؟ السعر المقترح بيغطي كل التكاليف ونصيب الطبيب وربحك.`, 'أيوه، طبّق').then(() => run(async () => {
+            await eachLimit(rows.filter((r) => flagOf(r) === 'loss'), (r) => rpc('clinicos_apply_service_price', { p_branch: b, p_service: r.service_id, p_price: null })); svcFlag = ''; draw();
+          }, 'اتطبّق السعر المقترح على الخدمات الخسرانة')) }, 'طبّق المقترح على الخسرانة') : null) : null,
         noRecipe ? h('div', { class: 'alert', style: 'margin:10px 0' }, `⚠️ ${noRecipe} خدمة لسه مالهاش خامات — اضغط «📥 التكلفة من شيت التكاليف» والبرنامج يقترح أقرب خدمة من الشيت لكل واحدة.`) : null,
         searchBox, svcBox,
 

@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, today, exportCSV, exportBtn } from '../core.js?v=9c68fee-2612241052';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, today, exportCSV, exportBtn } from '../core.js?v=946a788-2612241126';
 
 const BUCKET = { rent: 'إيجار', salaries: 'مرتبات', materials: 'خامات', lab: 'معمل', utilities: 'مرافق', marketing: 'تسويق', maintenance: 'صيانة', equipment: 'أجهزة', taxes: 'ضرائب', other: 'أخرى' };
 const PAY = [['cash', 'نقدي'], ['bank_transfer', 'تحويل'], ['card', 'بطاقة'], ['wallet', 'محفظة'], ['cheque', 'شيك']];

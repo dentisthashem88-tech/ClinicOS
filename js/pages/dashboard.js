@@ -1,5 +1,5 @@
-import { sb, state, can, h, q, rpc, money, tm, today, table, statusBadge, run, toast, doctors } from '../core.js?v=9c68fee-2612241052';
-import { punch } from './attendance.js?v=9c68fee-2612241052';
+import { sb, state, can, h, q, rpc, money, tm, today, table, statusBadge, run, toast, doctors } from '../core.js?v=946a788-2612241126';
+import { punch } from './attendance.js?v=946a788-2612241126';
 
 export async function dashboardPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;

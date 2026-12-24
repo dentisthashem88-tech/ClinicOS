@@ -1,5 +1,5 @@
-import { sb, state, h, q, rpc, run, toast, table, formModal, modal, members, ROLE_AR, badge, statusBadge, d, errText , sendInviteModal } from '../core.js?v=9c68fee-2612241052';
-import { sha256 } from './auth.js?v=9c68fee-2612241052';
+import { sb, state, h, q, rpc, run, toast, table, formModal, modal, members, ROLE_AR, badge, statusBadge, d, errText , sendInviteModal } from '../core.js?v=946a788-2612241126';
+import { sha256 } from './auth.js?v=946a788-2612241126';
 
 const ASSIGNABLE = ['deputy_owner', 'medical_manager', 'branch_manager', 'doctor', 'receptionist', 'accountant', 'lab_technician', 'warehouse_manager', 'manager', 'staff'];
 
