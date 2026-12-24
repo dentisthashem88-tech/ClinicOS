@@ -1,5 +1,5 @@
-import { sb, h, rpc, toast, errText, form, formData, d, lang, setLang } from '../core.js?v=e4d018a-2612240121';
-import { LEGAL_VERSION } from '../legal.js?v=e4d018a-2612240121';
+import { sb, h, rpc, toast, errText, form, formData, d, lang, setLang } from '../core.js?v=d1e03aa-2612240943';
+import { LEGAL_VERSION } from '../legal.js?v=d1e03aa-2612240943';
 
 // Links carry the code: ?code=XXXX-XXXX-XXXX (registration from the platform) or ?join=XXXX-XXXX (clinic join code).
 // They are remembered across sign-up / email confirmation.
@@ -58,7 +58,7 @@ const ST = { pending: '⏳ في انتظار موافقة العيادة', appro
 // shown when the signed-in user has no clinic yet
 export function onboardingPage(loadContext, render) {
   const box = h('div', { class: 'box', style: 'max-width:460px' });
-  const signOut = h('p', { style: 'margin-top:16px' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); if (!(await import('../offline.js?v=e4d018a-2612240121')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'));
+  const signOut = h('p', { style: 'margin-top:16px' }, h('a', { href: '#', onclick: async (e) => { e.preventDefault(); if (!(await import('../offline.js?v=d1e03aa-2612240943')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'));
   let tab = pending('join') ? 'join' : 'owner';
 
   const ownerPane = () => {

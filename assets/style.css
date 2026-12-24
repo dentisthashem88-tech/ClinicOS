@@ -121,3 +121,31 @@ html.lang-en body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-ser
 html.lang-en .legend{direction:ltr}
 html.lang-en .bell-panel{text-align:left}
 html.lang-en #toasts{left:auto;right:16px}
+
+/* odontogram */
+.odo-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.odo-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.odo-chip i{width:12px;height:12px;border-radius:50%;background:var(--c);border:1px solid rgba(0,0,0,.25);display:inline-block}
+.odo-chip.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand) inset;font-weight:700}
+.odo-chip.static{cursor:default}
+.odo-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:14px;align-items:start}
+@media (max-width:900px){.odo-grid{grid-template-columns:1fr}}
+.odo-svg{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px}
+.odo-chart{width:100%;height:auto;display:block;direction:ltr;user-select:none}
+.odo-tooth{cursor:pointer;outline:none}
+.odo-crown{stroke:#1f2937;stroke-width:2.2;transition:filter .15s}
+.odo-crown.gone{stroke-dasharray:4 4;stroke:#94a3b8;fill-opacity:.6}
+.odo-groove{fill:none;stroke:#1f2937;stroke-width:1.6;stroke-linecap:round;opacity:.75}
+.odo-tooth:hover .odo-crown,.odo-tooth:focus .odo-crown{filter:drop-shadow(0 0 4px #0ea5e9)}
+.odo-tooth.picked .odo-crown{stroke:#0ea5e9;stroke-width:4}
+.odo-tooth.focus .odo-crown{stroke:#0f766e;stroke-width:4}
+.odo-num{font:700 15px 'Cairo',sans-serif;fill:#334155}
+.odo-jaw{font:700 15px 'Cairo',sans-serif;fill:#0f766e}
+.odo-side{font:12px 'Cairo',sans-serif;fill:#94a3b8}
+.odo-mid{stroke:#e2e8f0;stroke-dasharray:3 6}
+.odo-panel h3{font-size:15px}
+.odo-sum{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.odo-state{border-inline-start:6px solid var(--c);background:#f8fafc;border-radius:8px;padding:8px 10px;display:grid;gap:3px}
+.odo-hist{display:grid;gap:6px;max-height:320px;overflow:auto;font-size:13px}
+.odo-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid rgba(0,0,0,.25);margin-inline-end:5px}
+@media (max-width:900px){.odo-bar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.odo-bar>*{flex:0 0 auto}}

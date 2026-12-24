@@ -1,7 +1,7 @@
-import { LEGAL_VERSION } from './legal.js?v=e4d018a-2612240121';
+import { LEGAL_VERSION } from './legal.js?v=d1e03aa-2612240943';
 /* supabase-js 2.45.4 is served from our own site (js/vendor) so an outside CDN outage can't stop the app */
 const { createClient } = window.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=e4d018a-2612240121';
+import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=d1e03aa-2612240943';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -61,7 +61,7 @@ function trTree(n) {
 }
 export const i18nReady = (async () => {
   if (lang() !== 'en') return;
-  try { DICT = (await import('./i18n/en.js?v=e4d018a-2612240121')).default; } catch { return; }
+  try { DICT = (await import('./i18n/en.js?v=d1e03aa-2612240943')).default; } catch { return; }
   const de = document.documentElement; de.lang = 'en'; de.dir = 'ltr'; de.classList.add('lang-en');
   // English digits and month names everywhere the screens format numbers and dates
   for (const [P, m] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString'], [Date.prototype, 'toLocaleTimeString']]) {
@@ -480,7 +480,7 @@ export async function ensureLegal(app) {
       h('ul', {}, h('li', {}, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام واتفاقية معالجة البيانات')), h('li', {}, h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))),
       h('label', { class: 'row', style: 'gap:8px;align-items:flex-start' }, chk, h('span', {}, 'قرأت وأوافق على شروط الاستخدام وسياسة الخصوصية (إصدار ' + LEGAL_VERSION + ')')),
       btn,
-      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=e4d018a-2612240121')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=d1e03aa-2612240943')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
   });
 }
 
@@ -519,4 +519,4 @@ export async function medAlerts(ids) {
 export const alertLine = (txt) => txt ? h('div', { class: 'med-alert', role: 'alert', 'data-notr': '', style: 'background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;margin:4px 0' }, txt) : null;
 
 /* build version, rewritten by tools/stamp.py on every release */
-export const APP_VERSION = 'e4d018a-2612240121';
+export const APP_VERSION = 'd1e03aa-2612240943';

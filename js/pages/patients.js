@@ -1,12 +1,13 @@
-import { installmentsTab } from './installments.js?v=e4d018a-2612240121';
-import { packagesTab, aestheticTab, photosTab } from './derma.js?v=e4d018a-2612240121';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=e4d018a-2612240121';
-import { setTitle, go } from '../app.js?v=e4d018a-2612240121';
-import { consentFormHtml } from '../legal.js?v=e4d018a-2612240121';
-import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=e4d018a-2612240121';
-import { bookAppointment } from './appointments.js?v=e4d018a-2612240121';
-import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=e4d018a-2612240121';
-import { transferTab } from './transfer.js?v=e4d018a-2612240121';
+import { installmentsTab } from './installments.js?v=d1e03aa-2612240943';
+import { packagesTab, aestheticTab, photosTab } from './derma.js?v=d1e03aa-2612240943';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=d1e03aa-2612240943';
+import { setTitle, go } from '../app.js?v=d1e03aa-2612240943';
+import { consentFormHtml } from '../legal.js?v=d1e03aa-2612240943';
+import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=d1e03aa-2612240943';
+import { bookAppointment } from './appointments.js?v=d1e03aa-2612240943';
+import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=d1e03aa-2612240943';
+import { chartTab } from './odontogram.js?v=d1e03aa-2612240943';
+import { transferTab } from './transfer.js?v=d1e03aa-2612240943';
 
 export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },
@@ -224,55 +225,8 @@ async function medicalTab(p, redraw) {
     }, 'تم حفظ التاريخ المرضي') }, 'حفظ'));
 }
 
-/* ---------- dental chart ---------- */
-export const CONDITIONS = [['healthy', 'سليم'], ['caries', 'تسوس'], ['filled', 'حشو'], ['crown', 'تاج'], ['bridge_abutment', 'دعامة جسر'], ['bridge_pontic', 'جسم جسر'],
-  ['missing', 'مفقود'], ['implant', 'زرعة'], ['root_canal', 'علاج عصب'], ['extraction_needed', 'يحتاج خلع'], ['extracted', 'تم خلعه'], ['veneer', 'فينير'],
-  ['fractured', 'مكسور'], ['mobile', 'متحرك'], ['impacted', 'مطمور'], ['denture', 'طقم'], ['post_core', 'وتد'], ['other', 'أخرى']];
-const COND = Object.fromEntries(CONDITIONS);
-const SURF = [['M', 'وحشي M'], ['O', 'إطباقي O'], ['D', 'إنسي D'], ['B', 'خدي B'], ['L', 'لساني L'], ['I', 'قاطع I'], ['P', 'حنكي P']];
-async function chartTab(p, redraw) {
-  const cur = await q(sb.from('clinicos_dental_chart_current').select('*').eq('patient_id', p.id));
-  const map = Object.fromEntries(cur.map((c) => [c.tooth, c]));
-  let child = false;
-  const wrap = h('div', {});
-  const draw = () => {
-    const rows = child ? [[55, 54, 53, 52, 51, '|', 61, 62, 63, 64, 65], [85, 84, 83, 82, 81, '|', 71, 72, 73, 74, 75]]
-      : [[18, 17, 16, 15, 14, 13, 12, 11, '|', 21, 22, 23, 24, 25, 26, 27, 28], [48, 47, 46, 45, 44, 43, 42, 41, '|', 31, 32, 33, 34, 35, 36, 37, 38]];
-    const tooth = (n) => {
-      if (n === '|') return h('div', { class: 'mid' });
-      const c = map[n];
-      return h('div', { class: 'tooth ' + (c ? 't-' + c.condition : ''), title: c ? COND[c.condition] + (c.notes ? ' — ' + c.notes : '') : 'اضغط للتسجيل', onclick: () => editTooth(n) },
-        h('div', { class: 'n' }, n), h('div', { class: 'c' }, c ? COND[c.condition] + (c.surfaces?.length ? ' ' + c.surfaces.join('') : '') : ''));
-    };
-    wrap.replaceChildren(
-      h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'btn sm', onclick: () => { child = !child; draw(); } }, child ? 'أسنان دائمة' : 'أسنان لبنية'),
-        h('span', { class: 'muted' }, 'اضغط على أي سن لتسجيل حالته — كل تعديل يُحفظ في سجل السن')),
-      h('div', { class: 'chart' }, h('div', { class: 'jaw' }, rows[0].map(tooth)), h('div', { class: 'jaw' }, rows[1].map(tooth))),
-      h('div', { class: 'legend', style: 'margin-top:12px' }, CONDITIONS.slice(1, 12).map(([k, l]) => h('span', { class: 't-' + k }, l))),
-      h('h3', {}, 'سجل التعديلات'), historyBox);
-  };
-  const historyBox = h('div', {});
-  const loadHistory = async () => {
-    const hist = await q(sb.from('clinicos_dental_chart_entries').select('*').eq('patient_id', p.id).order('recorded_at', { ascending: false }).limit(50));
-    historyBox.replaceChildren(table([{ t: 'التاريخ', f: (r) => dt(r.recorded_at) }, { t: 'السن', k: 'tooth' }, { t: 'الحالة', f: (r) => COND[r.condition] },
-      { t: 'الأسطح', f: (r) => r.surfaces?.join(' ') || '—' }, { t: 'ملاحظات', k: 'notes' }], hist, 'لا يوجد تسجيل بعد'));
-  };
-  const editTooth = (n) => {
-    if (!can('dental_chart.write')) return toast('ليس لديك صلاحية تعديل رسم الأسنان', true);
-    const c = map[n] || {};
-    const surf = h('div', { class: 'row full' }, SURF.map(([k, l]) => h('label', { class: 'row', style: 'gap:4px' }, h('input', { type: 'checkbox', value: k, checked: c.surfaces?.includes(k), style: 'width:auto' }), l)));
-    const f = form([{ k: 'condition', t: 'الحالة', type: 'select', options: CONDITIONS, value: c.condition || 'caries', full: true }, { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true }]);
-    f.append(h('div', { class: 'full muted' }, 'الأسطح:'), surf);
-    modal('السن رقم ' + n, f, [{ t: 'حفظ', cls: 'primary', fn: async (close) => {
-      const v = formData(f);
-      const surfaces = [...surf.querySelectorAll('input:checked')].map((i) => i.value);
-      try { await rpc('clinicos_record_tooth', { p_patient: p.id, p_tooth: n, p_condition: v.condition, p_surfaces: surfaces, p_notes: v.notes || null }); close(); toast('تم التسجيل'); redraw(); }
-      catch (e) { toast(errText(e), true); }
-    } }]);
-  };
-  draw(); await loadHistory();
-  return wrap;
-}
+/* ---------- dental chart: see odontogram.js ---------- */
+export { CONDITIONS } from './odontogram.js?v=d1e03aa-2612240943';
 
 /* ---------- treatment plans ---------- */
 async function plansTab(p, redraw) {
