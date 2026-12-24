@@ -1,5 +1,5 @@
 /* Dermatology & aesthetics: session packages, laser/injection session records with a face/body map, before/after photos. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, form, formData, money, d, dt, badge, doctors, errText, confirmReason, today, daysAgo } from '../core.js?v=47df7cb-2612241044';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, form, formData, money, d, dt, badge, doctors, errText, confirmReason, today, daysAgo } from '../core.js?v=9c68fee-2612241052';
 
 const KIND = { laser: 'ليزر', injection: 'حقن (بوتكس/فيلر)', peel: 'تقشير', skin: 'جلسة بشرة', hair: 'شعر/بلازما', other: 'أخرى' };
 const STAGE = { before: 'قبل', after: 'بعد', progress: 'أثناء العلاج' };

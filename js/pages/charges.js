@@ -1,6 +1,6 @@
 /* Services performed in the visit → priced lines on the patient's open invoice (doctor & reception), contract vs patient. */
-import { state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=47df7cb-2612241044';
-import { go } from '../app.js?v=47df7cb-2612241044';
+import { state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=9c68fee-2612241052';
+import { go } from '../app.js?v=9c68fee-2612241052';
 
 export const payerOf = (p) => rpc('clinicos_patient_payer', { p_patient: p.id }).catch(() => null);
 

@@ -325,7 +325,9 @@
   "clinicos_week_roster",
   "clinicos_whatsapp_status",
   "clinicos_whatsapp_test",
-  "clinicos_write_patient_consent"
+  "clinicos_write_patient_consent",
+  "clinicos_save_perio_exam",
+  "clinicos_valid_perio"
  ],
  "tables": [
   "branch_access",
@@ -447,6 +449,7 @@
   "clinics",
   "financial_entries",
   "patients",
-  "subscription_entitlements"
+  "subscription_entitlements",
+  "clinicos_perio_exams"
  ]
 }
