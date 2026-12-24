@@ -1,7 +1,7 @@
 /* Patient follow-up: recall after a service, treatment plans not started, package sessions due. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, waLink, services } from '../core.js?v=946a788-2612241126';
-import { bookAppointment } from './appointments.js?v=946a788-2612241126';
-import { payInstallment } from './installments.js?v=946a788-2612241126';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, waLink, services } from '../core.js?v=2c07e41-2612241155';
+import { bookAppointment } from './appointments.js?v=2c07e41-2612241155';
+import { payInstallment } from './installments.js?v=2c07e41-2612241155';
 
 const KIND = { recall: ['📣', 'ميعاد متابعة / استدعاء'], plan: ['🦷', 'خطط علاج ما بدأتش'], package: ['🎟️', 'جلسات باكدج متأخرة'], installment: ['💳', 'أقساط مستحقة'] };
 const OUT = { called: '📞 اتكلمنا', no_answer: '📵 ما ردش', booked: '✅ حجز', declined: '❌ مش عايز', later: '⏰ يتكلم بعدين', whatsapp: '💬 اتبعتله واتساب' };

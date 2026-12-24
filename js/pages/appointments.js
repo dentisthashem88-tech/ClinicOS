@@ -1,14 +1,15 @@
-import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st, waLink, medAlerts, alertLine } from '../core.js?v=946a788-2612241126';
+import { liveOffers, offerOptions, pickOfferModal } from './offers.js?v=2c07e41-2612241155';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, modal, form, formData, formModal, confirmReason, tm, dt, statusBadge, services, doctors, st, waLink, medAlerts, alertLine } from '../core.js?v=2c07e41-2612241155';
 let apptAlerts = new Map();
-import { newPatient } from './patients.js?v=946a788-2612241126';
-import { copyLink } from './onlineslots.js?v=946a788-2612241126';
-import { clinicInfo, waComposer, reminderText, confirmText, sendAfterCare } from '../whatsapp.js?v=946a788-2612241126';
+import { newPatient } from './patients.js?v=2c07e41-2612241155';
+import { copyLink } from './onlineslots.js?v=2c07e41-2612241155';
+import { clinicInfo, waComposer, reminderText, confirmText, sendAfterCare } from '../whatsapp.js?v=2c07e41-2612241155';
 
 const NEXT = { scheduled: ['confirmed', 'checked_in', 'no_show'], confirmed: ['checked_in', 'no_show'], rescheduled: ['confirmed', 'checked_in'], checked_in: ['in_progress', 'completed'], in_progress: ['completed'] };
 const localInput = (dte) => { const z = new Date(dte.getTime() - dte.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
 
 export async function bookAppointment(patient, after, startAt) {
-  const [docs, svc] = await Promise.all([doctors(), services().catch(() => [])]);
+  const [docs, svc, offers] = await Promise.all([doctors(), services().catch(() => []), liveOffers().catch(() => [])]);
   let chosen = patient || null;
   const pBox = h('div', { class: 'full' });
   const pickPatient = () => {
@@ -29,6 +30,7 @@ export async function bookAppointment(patient, after, startAt) {
     { k: 'doctor', t: 'الطبيب', type: 'select', req: docs.length > 0, value: docs.find((x) => x.doctor_id === state.user?.id)?.doctor_id || (docs.length === 1 ? docs[0].doctor_id : ''), options: [['', docs.length ? '— اختار الطبيب —' : '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] },
     { k: 'service', t: 'الخدمة', type: 'select', options: [['', '—'], ...svc.filter((s) => s.active).map((s) => [s.id, s.name])] },
     { k: 'source', t: 'مصدر الحجز', type: 'select', options: [['phone', 'تليفون'], ['walk_in', 'حضور مباشر'], ['whatsapp', 'واتساب'], ['facebook', 'فيسبوك'], ['instagram', 'انستجرام'], ['website', 'الموقع'], ['referral', 'ترشيح'], ['other', 'أخرى']] },
+    ...(offers.length ? [{ k: 'offer', t: '🎁 حجز على عرض؟', type: 'select', options: offerOptions(offers) }] : []),
     { k: 'reason', t: 'سبب الزيارة' },
     { k: 'notes', t: 'ملاحظات', type: 'textarea', full: true },
   ]);
@@ -38,8 +40,9 @@ export async function bookAppointment(patient, after, startAt) {
     if (!f.reportValidity()) return;
     const v = formData(f); const s = new Date(v.starts_at); const e = new Date(s.getTime() + (+v.minutes || 30) * 60000);
     try {
-      await rpc('clinicos_book_appointment', { p_patient: chosen.id, p_starts_at: s.toISOString(), p_ends_at: e.toISOString(), p_doctor: v.doctor || null,
+      const apptId = await rpc('clinicos_book_appointment', { p_patient: chosen.id, p_starts_at: s.toISOString(), p_ends_at: e.toISOString(), p_doctor: v.doctor || null,
         p_service: v.service || null, p_reason: v.reason || null, p_notes: v.notes || null, p_source: v.source });
+      if (v.offer && apptId) await rpc('clinicos_set_appointment_offer', { p_appointment: apptId, p_offer: v.offer }).catch((er) => toast('اتحجز الموعد بس العرض ما اتسجلش: ' + errText(er), true));
       close(); toast('تم الحجز' + (chosen.phone ? ' — سيتم إرسال تذكير للمريض' : '')); after && after();
     } catch (er) { toast(errText(er), true); }
   } }]);
@@ -103,7 +106,7 @@ export async function appointmentsPage({ params }) {
   const reload = () => (mode === 'days' ? loadDays() : load());
   const load = async () => {
     const end = new Date(day); end.setDate(end.getDate() + 1);
-    let qq = sb.from('clinicos_appointments').select('*, patients!clinicos_appointments_patient_id_fkey(full_name, phone, file_number), clinicos_services(name)').eq('branch_id', state.branch.id)
+    let qq = sb.from('clinicos_appointments').select('*, patients!clinicos_appointments_patient_id_fkey(full_name, phone, file_number), clinicos_services(name), clinicos_offers(title)').eq('branch_id', state.branch.id)
       .gte('starts_at', day.toISOString()).lt('starts_at', end.toISOString()).order('starts_at');
     if (doctorFilter) qq = qq.eq('doctor_id', doctorFilter);
     const rows = await q(qq);
@@ -155,6 +158,7 @@ export async function appointmentsPage({ params }) {
             if (moved && a.patients?.phone) { const c = await clinicInfo(); const doc = docs.find((x) => x.doctor_id === (v.doctor || a.doctor_id))?.label;
               return () => waComposer({ title: 'إبلاغ المريض بالموعد الجديد', phone: a.patients.phone, text: confirmText(c, a.patients?.full_name, { starts_at: s.toISOString() }, doc).replace('تم تأكيد موعدك', 'تم تعديل موعدك') }); }
           }); } });
+        actions.push({ t: a.offer_id ? '🎁 تغيير العرض' : '🎁 حجز على عرض', fn: (close) => { close(); pickOfferModal(a, load); } });
         actions.push({ t: 'إلغاء / حذف الموعد', cls: 'danger', fn: (close) => { close(); confirmReason('سبب الإلغاء', async (r) => { await rpc('clinicos_cancel_appointment', { p_appointment: a.id, p_reason: r }); toast('تم الإلغاء'); load(); }); } });
       }
     }
@@ -169,7 +173,7 @@ export async function appointmentsPage({ params }) {
       phone ? null : h('span', { class: 'muted', style: 'font-size:12px' }, 'لا يوجد رقم موبايل للمريض — اكتبه في الرسالة'));
     modal('موعد ' + (a.patients?.full_name || ''), h('div', {}, alertLine(apptAlerts.get(a.patient_id)), waBar,
       h('p', {}, '🕒 ', dt(a.starts_at), ' — ', tm(a.ends_at)), h('p', {}, 'الحالة: ', statusBadge(a.status)),
-      a.doctor_id ? h('p', {}, 'الطبيب: ', docName[a.doctor_id] || '') : null, a.clinicos_services ? h('p', {}, 'الخدمة: ', a.clinicos_services.name) : null,
+      a.doctor_id ? h('p', {}, 'الطبيب: ', docName[a.doctor_id] || '') : null, a.clinicos_services ? h('p', {}, 'الخدمة: ', a.clinicos_services.name) : null, a.clinicos_offers ? h('p', {}, '🎁 العرض: ', h('b', {}, a.clinicos_offers.title)) : null,
       a.reason ? h('p', {}, 'السبب: ', a.reason) : null, a.notes ? h('p', {}, 'ملاحظات: ', a.notes) : null, a.cancel_reason ? h('p', {}, 'سبب الإلغاء: ', a.cancel_reason) : null,
       h('p', {}, h('a', { href: '#/patient/' + a.patient_id }, 'فتح ملف المريض ←'))), actions);
   };
@@ -183,12 +187,14 @@ export async function appointmentsPage({ params }) {
         { t: 'الطبيب', f: (r) => r.doctor_id ? (docs.find((x) => x.doctor_id === r.doctor_id)?.label || 'طبيب') : 'أي طبيب متاح' },
         { t: 'الخدمة', f: (r) => r.clinicos_services?.name || 'كشف' }, { t: 'ملاحظات', f: (r) => r.notes || '' },
         { t: '', f: (r) => can('appointments.write') ? h('div', { class: 'row' },
-          h('button', { class: 'btn sm primary', onclick: () => formModal('تأكيد حجز ' + r.full_name, [
+          h('button', { class: 'btn sm primary', onclick: async () => { const offs = await liveOffers().catch(() => []); formModal('تأكيد حجز ' + r.full_name, [
             { k: 's', t: 'الموعد', type: 'datetime-local', req: true, value: localInput(new Date(r.requested_start)) },
-            { k: 'doctor', t: 'الطبيب', type: 'select', req: docs.length > 0, value: r.doctor_id || (docs.length === 1 ? docs[0].doctor_id : ''), options: [['', docs.length ? '— اختار الطبيب —' : '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] }], async (v) => {
-            await rpc('clinicos_confirm_booking', { p_request: r.id, p_starts_at: new Date(v.s).toISOString(), p_doctor: v.doctor || null });
+            { k: 'doctor', t: 'الطبيب', type: 'select', req: docs.length > 0, value: r.doctor_id || (docs.length === 1 ? docs[0].doctor_id : ''), options: [['', docs.length ? '— اختار الطبيب —' : '— بدون تحديد —'], ...docs.map((x) => [x.doctor_id, x.label])] },
+            ...(offs.length ? [{ k: 'offer', t: '🎁 حجز على عرض؟', type: 'select', options: offerOptions(offs) }] : [])], async (v) => {
+            const apptId = await rpc('clinicos_confirm_booking', { p_request: r.id, p_starts_at: new Date(v.s).toISOString(), p_doctor: v.doctor || null });
+            if (v.offer && apptId) await rpc('clinicos_set_appointment_offer', { p_appointment: apptId, p_offer: v.offer }).catch(() => {});
             toast('تم تأكيد الحجز وإضافة المريض للمواعيد'); loadReqs(); reload();
-          }, 'تأكيد') }, '✔ تأكيد'),
+          }, 'تأكيد'); } }, '✔ تأكيد'),
           h('button', { class: 'btn sm danger', onclick: () => formModal('رفض الطلب', [{ k: 'r', t: 'السبب (اختياري)', full: true }], async (v) => { await rpc('clinicos_reject_booking', { p_request: r.id, p_reason: v.r || null }); loadReqs(); }, 'رفض') }, 'رفض'),
           h('a', { class: 'btn sm', target: '_blank', href: waLink(r.phone) }, '💬')) : '' }], reqs)));
   };

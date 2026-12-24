@@ -327,7 +327,10 @@
   "clinicos_whatsapp_test",
   "clinicos_write_patient_consent",
   "clinicos_save_perio_exam",
-  "clinicos_valid_perio"
+  "clinicos_valid_perio",
+  "clinicos_save_offer",
+  "clinicos_set_appointment_offer",
+  "clinicos_offers_report"
  ],
  "tables": [
   "branch_access",
@@ -450,6 +453,7 @@
   "financial_entries",
   "patients",
   "subscription_entitlements",
-  "clinicos_perio_exams"
+  "clinicos_perio_exams",
+  "clinicos_offers"
  ]
 }

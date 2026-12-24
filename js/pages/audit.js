@@ -1,10 +1,10 @@
-import { state, h, rpc, table, dt, members, ROLE_AR } from '../core.js?v=946a788-2612241126';
+import { state, h, rpc, table, dt, members, ROLE_AR } from '../core.js?v=2c07e41-2612241155';
 
 const ACT = {
   'patient.created': 'إضافة مريض', 'patient.updated': 'تعديل مريض', 'patient.medical_profile_saved': 'تعديل التاريخ المرضي', 'dental_chart.recorded': 'تسجيل في رسم الأسنان',
   'treatment_plan.created': 'إنشاء خطة علاج', 'treatment_plan.status': 'تغيير حالة خطة', 'treatment_plan.item_done': 'تنفيذ بند علاج', 'treatment_plan.item_cancelled': 'إلغاء بند علاج',
   'appointment.booked': 'حجز موعد', 'appointment.cancelled': 'إلغاء موعد', 'claim.created': 'إنشاء مطالبة', 'claim.status': 'تحديث مطالبة',
-  'expense.recorded': 'تسجيل مصروف', 'inventory.shortage': '⚠️ خامات ناقصة في المخزن عند إصدار فاتورة', 'invoice.void': '🚫 إلغاء فاتورة', 'supplier.paid': 'سداد لمورد', 'earning.adjustment_settled': 'تسوية خصم طبيب', 'expense.voided': 'إلغاء مصروف', 'purchase_order.created': 'أمر شراء', 'purchase_order.status': 'تحديث أمر شراء', 'purchase_order.received': 'استلام بضاعة',
+  'expense.recorded': 'تسجيل مصروف', 'inventory.shortage': '⚠️ خامات ناقصة في المخزن عند إصدار فاتورة', 'invoice.void': '🚫 إلغاء فاتورة', 'offer.created': '🎁 عرض جديد', 'offer.updated': '🎁 تعديل عرض', 'appointment.offer': '🎁 تسجيل عرض على موعد', 'perio.created': '🩸 فحص لثة', 'perio.updated': '🩸 تعديل فحص لثة', 'settings.max_discount': '🏷️ تغيير أقصى خصم', 'cash.reopened': 'إعادة فتح يوم الخزنة', 'supplier.paid': 'سداد لمورد', 'earning.adjustment_settled': 'تسوية خصم طبيب', 'expense.voided': 'إلغاء مصروف', 'purchase_order.created': 'أمر شراء', 'purchase_order.status': 'تحديث أمر شراء', 'purchase_order.received': 'استلام بضاعة',
   'pricing.applied': 'تعديل سعر', 'attendance.manual': 'تعديل حضور يدوي', 'leave.decided': 'قرار إجازة', 'permission.set': 'تعديل صلاحية', 'membership.role_changed': 'تغيير دور',
   'settings.updated': 'تعديل الإعدادات', 'settings.whatsapp_token_set': 'ربط واتساب',
 };
