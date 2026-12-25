@@ -1,5 +1,5 @@
 /* Attendance rules: location / QR check-in, late-early-overtime-absence adjustments with owner approval. */
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=2c07e41-2612241155';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=9219907-2612252111';
 
 /* ---------- phone helpers ---------- */
 export function getPos() {
@@ -65,14 +65,17 @@ const KIND = { late: '⏰ تأخير', early: '🏃 انصراف مبكر', abse
 const ADJ_ST = { pending: ['في انتظار قرارك', 'warn'], approved: ['مؤكد', 'ok'], waived: ['ملغي', ''] };
 export async function adjustmentsTab({ c, emps, draw }) {
   const isOwner = state.clinic.role === 'owner';
-  let month = today().slice(0, 7), filter = 'pending';
+  let month = today().slice(0, 7), filter = 'pending', emp = '';
+  const empSel = h('select', { style: 'width:auto', onchange: (e) => { emp = e.target.value; load(); } }, h('option', { value: '' }, '👥 كل الموظفين'));
   const box = h('div', {});
   const range = () => { const m0 = month + '-01'; const end = new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate(); return [m0, month + '-' + String(end).padStart(2, '0')]; };
   const load = async () => {
     const [from, to] = range();
-    const [rows, es, att] = await Promise.all([q(sb.from('clinicos_attendance_adjustments').select('*').eq('clinic_id', c).gte('work_date', from).lte('work_date', to).order('work_date')), emps(),
+    let [rows, es, att] = await Promise.all([q(sb.from('clinicos_attendance_adjustments').select('*').eq('clinic_id', c).gte('work_date', from).lte('work_date', to).order('work_date')), emps(),
       q(sb.from('clinicos_attendance').select('employee_id,work_date,check_in,check_out').eq('clinic_id', c).gte('work_date', from).lte('work_date', to)).catch(() => [])]);
     const names = Object.fromEntries(es.map((e) => [e.id, e.full_name]));
+    if (empSel.options.length === 1) for (const e of es.slice().sort((a, b) => (a.full_name || '').localeCompare(b.full_name || '', 'ar'))) empSel.append(h('option', { value: e.id }, e.full_name));
+    if (emp) rows = rows.filter((r) => r.employee_id === emp);
     const punch = Object.fromEntries(att.map((a) => [a.employee_id + '|' + a.work_date, a]));
     const inT = (r) => tm(punch[r.employee_id + '|' + r.work_date]?.check_in) || '—', outT = (r) => tm(punch[r.employee_id + '|' + r.work_date]?.check_out) || '—';
     const shown = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
@@ -91,7 +94,7 @@ export async function adjustmentsTab({ c, emps, draw }) {
     }
     const pendIds = rows.filter((r) => r.status === 'pending').map((r) => r.id);
     box.replaceChildren(
-      h('h3', {}, 'الإجمالي المؤكد لكل موظف'),
+      h('h3', {}, emp ? 'الإجمالي المؤكد — ' + (names[emp] || '') : 'الإجمالي المؤكد لكل موظف'),
       table([{ t: 'الموظف', f: (e) => names[e] }, { t: 'خصومات مؤكدة', f: (e) => h('b', { style: 'color:#b42318' }, money(tot[e].ded)) },
         { t: 'إضافي مؤكد', f: (e) => h('b', { style: 'color:#15803d' }, money(tot[e].ot)) }, { t: 'بنود معلّقة', f: (e) => tot[e].pend || '' }], Object.keys(tot), 'مفيش تأخير ولا إضافي في الشهر ده — اضغط "احسب الشهر"'),
       h('div', { class: 'row', style: 'margin:14px 0 6px;flex-wrap:wrap' }, h('h3', { style: 'margin:0' }, 'البنود'),
@@ -99,7 +102,7 @@ export async function adjustmentsTab({ c, emps, draw }) {
           [['pending', 'المعلّقة'], ['approved', 'المؤكدة'], ['waived', 'الملغية'], ['all', 'الكل']].map(([v, t]) => h('option', { value: v, selected: v === filter }, t))),
         h('span', { class: 'spacer' }),
         isOwner && pendIds.length ? h('button', { class: 'btn primary', onclick: () => { if (confirm(`تأكيد كل البنود المعلّقة (${pendIds.length}) بالمبالغ المحسوبة؟`)) decide(pendIds, 'approve'); } }, `✅ تأكيد كل المعلّق (${pendIds.length})`) : null,
-        exportBtn('تصدير', async () => exportCSV('attendance-adjustments-' + month, [{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: inT }, { t: 'انصراف', f: outT }, { t: 'النوع', f: (r) => KIND[r.kind] },
+        exportBtn('تصدير', async () => exportCSV('attendance-adjustments-' + month + (emp ? '-' + (names[emp] || '').replace(/\s+/g, '_') : ''), [{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: inT }, { t: 'انصراف', f: outT }, { t: 'النوع', f: (r) => KIND[r.kind] },
           { t: 'دقائق', k: 'minutes' }, { t: 'المحسوب', k: 'computed_amount' }, { t: 'المعتمد', k: 'approved_amount' }, { t: 'الحالة', f: (r) => ADJ_ST[r.status][0] }, { t: 'ملاحظة', k: 'note' }], rows))),
       table([{ t: 'الموظف', f: (r) => names[r.employee_id] }, { t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: inT }, { t: 'انصراف', f: outT }, { t: 'النوع', f: (r) => KIND[r.kind] },
         { t: 'المدة', f: (r) => r.kind === 'absence' ? 'يوم' : r.minutes + ' د' },
@@ -116,7 +119,7 @@ export async function adjustmentsTab({ c, emps, draw }) {
   const compute = h('button', { class: 'btn', onclick: () => run(async () => { const [f, t] = range(); await rpc('clinicos_hr_compute', { p_clinic: c, p_from: f, p_to: t }); await load(); }, 'تم الحساب') }, '🔄 احسب الشهر');
   await rpc('clinicos_hr_compute', { p_clinic: c, p_from: range()[0], p_to: range()[1] }).catch(() => {});   // keep it fresh on open
   await load();
-  return h('div', {}, h('div', { class: 'row' }, mI, compute),
+  return h('div', {}, h('div', { class: 'row', style: 'flex-wrap:wrap' }, mI, empSel, compute),
     h('p', { class: 'muted' }, isOwner ? 'البرنامج بيحسب التأخير والانصراف المبكر والغياب والوقت الإضافي من الحضور والشيفت. أي بند مش بيتخصم أو يتضاف للمرتب غير لما تأكده. الأيام اللي فيها إذن أو إجازة معتمدة مش بتتحسب.'
       : 'القرار (تأكيد / تخفيض / إلغاء) لمالك العيادة فقط.'), box);
 }

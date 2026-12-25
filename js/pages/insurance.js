@@ -1,5 +1,5 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services, today } from '../core.js?v=2c07e41-2612241155';
-import { sendEinvoice, checkEinvoice, etaBadge, etaErrors, markNotReceived } from '../eta.js?v=2c07e41-2612241155';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, services, today } from '../core.js?v=9219907-2612252111';
+import { sendEinvoice, checkEinvoice, etaBadge, etaErrors, markNotReceived } from '../eta.js?v=9219907-2612252111';
 
 const KIND = { syndicate: 'نقابة', insurance: 'شركة تأمين', company: 'شركة', government: 'جهة حكومية', other: 'أخرى' };
 

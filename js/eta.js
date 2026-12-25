@@ -2,7 +2,7 @@
  * 1) the database builds the invoice document of the claim (clinicos_eta_prepare)
  * 2) the document is serialized the ETA way and signed by the signer on the clinic computer (USB token)
  * 3) the eta-submit function sends it to the tax authority and records the answer. */
-import { sb, h, rpc, toast, errText, modal, badge, tr, confirmReason } from './core.js?v=2c07e41-2612241155';
+import { sb, h, rpc, toast, errText, modal, badge, tr, confirmReason } from './core.js?v=9219907-2612252111';
 
 /* ETA serialization: names upper-cased and quoted, values quoted as written, array name repeated before each element */
 export function etaSerialize(v, top = true) {

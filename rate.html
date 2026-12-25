@@ -7,7 +7,7 @@
   <title>قيّم زيارتك</title>
   <meta name="theme-color" content="#0f766e" />
   <link rel="icon" href="assets/icons/dental-192.png" type="image/png" />
-  <link rel="stylesheet" href="assets/style.css?v=2c07e41-2612241155" />
+  <link rel="stylesheet" href="assets/style.css?v=9219907-2612252111" />
   <style>
     body{background:linear-gradient(180deg,#e6f6f4 0,#f4f6f8 320px)}
     .wrap{max-width:480px;margin:0 auto;padding:22px;text-align:center}
@@ -21,9 +21,9 @@
 </head>
 <body>
   <div class="wrap card" id="app" style="margin-top:24px">جارِ التحميل…</div>
-  <script src="js/vendor/supabase.js?v=2c07e41-2612241155"></script>
+  <script src="js/vendor/supabase.js?v=9219907-2612252111"></script>
   <script type="module">
-    import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js?v=2c07e41-2612241155';
+    import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js?v=9219907-2612252111';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
     const app = document.getElementById('app');
     const tok = new URLSearchParams(location.search).get('t') || '';
