@@ -1,5 +1,5 @@
 /* Simple in-app user guide, one section per job; the reader's own role opens first. */
-import { state, h, printDoc, esc } from '../core.js?v=9219907-2612252111';
+import { state, h, printDoc, esc } from '../core.js?v=e3b4804-2612271915';
 
 const G = [
   { id: 'owner', roles: ['owner', 'deputy_owner'], icon: '👑', title: 'مالك العيادة / نائب المالك', parts: [

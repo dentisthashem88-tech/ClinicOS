@@ -1,5 +1,5 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js?v=9219907-2612252111';
-import { setTitle } from '../app.js?v=9219907-2612252111';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js?v=e3b4804-2612271915';
+import { setTitle } from '../app.js?v=e3b4804-2612271915';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
 

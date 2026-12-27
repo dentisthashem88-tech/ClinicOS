@@ -330,7 +330,8 @@
   "clinicos_valid_perio",
   "clinicos_save_offer",
   "clinicos_set_appointment_offer",
-  "clinicos_offers_report"
+  "clinicos_offers_report",
+  "clinicos_add_visit_custom"
  ],
  "tables": [
   "branch_access",
