@@ -331,7 +331,8 @@
   "clinicos_save_offer",
   "clinicos_set_appointment_offer",
   "clinicos_offers_report",
-  "clinicos_add_visit_custom"
+  "clinicos_add_visit_custom",
+  "clinicos_patient_case_doctor"
  ],
  "tables": [
   "branch_access",

@@ -1,7 +1,7 @@
-import { LEGAL_VERSION } from './legal.js?v=e3b4804-2612271915';
+import { LEGAL_VERSION } from './legal.js?v=da804cb-2612272126';
 /* supabase-js 2.45.4 is served from our own site (js/vendor) so an outside CDN outage can't stop the app */
 const { createClient } = window.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=e3b4804-2612271915';
+import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=da804cb-2612272126';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -61,7 +61,7 @@ function trTree(n) {
 }
 export const i18nReady = (async () => {
   if (lang() !== 'en') return;
-  try { DICT = (await import('./i18n/en.js?v=e3b4804-2612271915')).default; } catch { return; }
+  try { DICT = (await import('./i18n/en.js?v=da804cb-2612272126')).default; } catch { return; }
   const de = document.documentElement; de.lang = 'en'; de.dir = 'ltr'; de.classList.add('lang-en');
   // English digits and month names everywhere the screens format numbers and dates
   for (const [P, m] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString'], [Date.prototype, 'toLocaleTimeString']]) {
@@ -136,6 +136,7 @@ const MSG = {
   'offer not found': 'العرض ده مش موجود',
   'item description required': 'اكتب اسم البند (حرفين على الأقل)',
   'invalid item price': 'اكتب سعر صحيح أكبر من صفر',
+  'service doctor required': 'اختار الطبيب اللي عمل الخدمة — المريض ملوش موعد النهارده ولا خطة علاج على اسم طبيب',
   'cash day closed': 'يوم الخزنة ده اتقفل — افتحه الأول من «الخزنة» (إعادة فتح اليوم) وبعدين سجّل الحركة',
   'package sessions already used': 'الباقة اللي على الفاتورة دي اتاخد منها جلسات — ألغي الجلسات الأول من صفحة الباقات',
   'invalid timezone': 'التوقيت ده مش معروف',
@@ -490,7 +491,7 @@ export async function ensureLegal(app) {
       h('ul', {}, h('li', {}, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام واتفاقية معالجة البيانات')), h('li', {}, h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))),
       h('label', { class: 'row', style: 'gap:8px;align-items:flex-start' }, chk, h('span', {}, 'قرأت وأوافق على شروط الاستخدام وسياسة الخصوصية (إصدار ' + LEGAL_VERSION + ')')),
       btn,
-      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=e3b4804-2612271915')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=da804cb-2612272126')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
   });
 }
 
@@ -529,7 +530,7 @@ export async function medAlerts(ids) {
 export const alertLine = (txt) => txt ? h('div', { class: 'med-alert', role: 'alert', 'data-notr': '', style: 'background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;margin:4px 0' }, txt) : null;
 
 /* build version, rewritten by tools/stamp.py on every release */
-export const APP_VERSION = 'e3b4804-2612271915';
+export const APP_VERSION = 'da804cb-2612272126';
 
 /* date with the weekday, for date-only values like work_date: «الخميس ٢٤/١٢/٢٠٢٦» */
 export const WEEKDAYS_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];

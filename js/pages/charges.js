@@ -1,6 +1,6 @@
 /* Services performed in the visit → priced lines on the patient's open invoice (doctor & reception), contract vs patient. */
-import { state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=e3b4804-2612271915';
-import { go } from '../app.js?v=e3b4804-2612271915';
+import { state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=da804cb-2612272126';
+import { go } from '../app.js?v=da804cb-2612272126';
 
 export const payerOf = (p) => rpc('clinicos_patient_payer', { p_patient: p.id }).catch(() => null);
 
@@ -26,7 +26,7 @@ export async function changePayer(p, payer, after) {
 
 /** Form to record a performed service (used by the doctor and by reception). */
 export async function addServiceModal(p, payer, after) {
-  const [svc, docs] = await Promise.all([services().catch(() => []), doctors()]);
+  const [svc, docs, caseDoc] = await Promise.all([services().catch(() => []), doctors(), rpc('clinicos_patient_case_doctor', { p_patient: p.id, p_branch: state.branch.id }).catch(() => null)]);
   const priced = svc.filter((s) => s.active && s.branch_price != null);
   if (!priced.length) return toast('مفيش خدمات متسعّرة في الفرع ده — ضيفها من الإعدادات ← الخدمات', true);
   const me = docs.find((d) => d.doctor_id === state.user.id);
@@ -41,7 +41,9 @@ export async function addServiceModal(p, payer, after) {
     { k: 'xn', t: 'سبب السعر الإضافي', ph: 'مثال: بناء دعامة / تخدير إضافي' },
   ];
   if (payer) fields.push({ k: 'on', t: 'الحساب', type: 'select', full: true, options: [['', 'تلقائي (على التعاقد لو الخدمة مغطاة)'], ['1', 'على التعاقد: ' + payer.payer], ['0', 'على حساب المريض (خدمة خارج التعاقد)']] });
-  if (!me) fields.push({ k: 'doc', t: 'الطبيب اللي عمل الخدمة', type: 'select', full: true, options: [['', '—'], ...docs.map((d) => [d.doctor_id, d.label])] });
+  const defDoc = me ? me.doctor_id : (docs.some((d) => d.doctor_id === caseDoc) ? caseDoc : '');
+  fields.unshift({ k: 'doc', t: defDoc && !me ? 'الطبيب اللي عمل الخدمة (الحالة مسجلة عليه)' : 'الطبيب اللي عمل الخدمة', type: 'select', req: true, full: true, value: defDoc,
+    options: [['', '— اختار الطبيب —'], ...docs.map((d) => [d.doctor_id, d.label])] });
   formModal('＋ خدمة اتعملت للمريض', fields, async (v) => {
     const dv = v.dv === '' ? null : +v.dv;
     const r = await rpc('clinicos_add_visit_service', { p_patient: p.id, p_branch: state.branch.id, p_service: v.s, p_quantity: +v.qty || 1,
@@ -62,14 +64,14 @@ export async function addServiceModal(p, payer, after) {
 
 /** Free line with its own description and price on the patient's open invoice. */
 export async function addCustomModal(p, after) {
-  const docs = await doctors();
+  const [docs, caseDoc] = await Promise.all([doctors(), rpc('clinicos_patient_case_doctor', { p_patient: p.id, p_branch: state.branch.id }).catch(() => null)]);
   const me = docs.find((d) => d.doctor_id === state.user.id);
   const fields = [
     { k: 'd', t: 'اسم البند', req: true, full: true, ph: 'مثال: أشعة بانوراما / تركيب مؤقت / مصاريف معمل إضافية' },
     { k: 'qty', t: 'العدد', type: 'number', value: 1, min: 1, step: 1 },
     { k: 'price', t: 'السعر للواحد', type: 'number', req: true, step: 'any', min: 0 },
   ];
-  if (!me) fields.push({ k: 'doc', t: 'الطبيب (لو البند ليه نسبة طبيب)', type: 'select', full: true, options: [['', '— بدون طبيب —'], ...docs.map((d) => [d.doctor_id, d.label])] });
+  if (!me) fields.push({ k: 'doc', t: 'الطبيب (لو البند ليه نسبة طبيب)', type: 'select', full: true, value: docs.some((d) => d.doctor_id === caseDoc) ? caseDoc : '', options: [['', '— بدون طبيب —'], ...docs.map((d) => [d.doctor_id, d.label])] });
   formModal('＋ بند بسعر', fields, async (v) => {
     const r = await rpc('clinicos_add_visit_custom', { p_patient: p.id, p_branch: state.branch.id, p_description: v.d, p_quantity: +v.qty || 1, p_unit_price: +v.price, p_doctor: v.doc || null });
     toast('اتضاف البند: ' + money(r.net)); after?.();

@@ -1,5 +1,5 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js?v=e3b4804-2612271915';
-import { setTitle } from '../app.js?v=e3b4804-2612271915';
+import { sb, state, can, h, q, rpc, run, doctors, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js?v=da804cb-2612272126';
+import { setTitle } from '../app.js?v=da804cb-2612272126';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
 
@@ -113,9 +113,16 @@ export async function invoicePage({ id, refresh }) {
   if (draft && can('billing.write')) {
     const svc = await services().catch(() => []);
     actions.append(
-      h('button', { class: 'btn', onclick: () => formModal('إضافة خدمة من قائمة الأسعار', [
+      h('button', { class: 'btn', onclick: async () => {
+        const [docs, caseDoc] = await Promise.all([doctors().catch(() => []), rpc('clinicos_patient_case_doctor', { p_patient: inv.patient_id, p_branch: inv.branch_id }).catch(() => null)]);
+        const me = docs.find((x) => x.doctor_id === state.user.id);
+        const defDoc = me ? me.doctor_id : (docs.some((x) => x.doctor_id === caseDoc) ? caseDoc : '');
+        formModal('إضافة خدمة من قائمة الأسعار', [
         { k: 's', t: 'الخدمة', type: 'select', req: true, full: true, options: svc.filter((s) => s.active && s.branch_price != null).map((s) => [s.id, s.name + ' — ' + money(s.branch_price)]) },
-        { k: 'qty', t: 'الكمية', type: 'number', value: 1, step: 'any' }], async (v) => { await rpc('clinicos_add_priced_service', { p_invoice: id, p_service: v.s, p_quantity: +v.qty || 1 }); refresh(); }) }, '＋ خدمة'),
+        { k: 'qty', t: 'الكمية', type: 'number', value: 1, step: 'any' },
+        { k: 'doc', t: defDoc && !me ? 'الطبيب اللي عمل الخدمة (الحالة مسجلة عليه)' : 'الطبيب اللي عمل الخدمة', type: 'select', req: true, value: defDoc, options: [['', '— اختار الطبيب —'], ...docs.map((x) => [x.doctor_id, x.label])] }],
+        async (v) => { const item = await rpc('clinicos_add_priced_service', { p_invoice: id, p_service: v.s, p_quantity: +v.qty || 1 });
+          if (item && v.doc) await rpc('clinicos_update_visit_item', { p_item: item, p_discount_amount: null, p_discount_note: null, p_on_contract: null, p_doctor: v.doc }); refresh(); }); } }, '＋ خدمة'),
       h('button', { class: 'btn', onclick: () => formModal('إضافة بند حر', [
         { k: 'desc', t: 'الوصف', req: true, full: true }, { k: 'qty', t: 'الكمية', type: 'number', value: 1, step: 'any' }, { k: 'price', t: 'السعر', type: 'number', req: true, step: 'any' }],
         async (v) => { await rpc('clinicos_add_invoice_item', { p_invoice: id, p_description: v.desc, p_quantity: +v.qty || 1, p_unit_price: +v.price }); refresh(); }) }, '＋ بند حر'),
