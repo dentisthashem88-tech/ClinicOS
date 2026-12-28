@@ -1,5 +1,5 @@
 /* Permanent transfer of a patient from one doctor to another: request with a short case summary → approval. */
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, statusBadge, doctors, members } from '../core.js?v=54359ee-2612280952';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, statusBadge, doctors, members } from '../core.js?v=900282a-2612281220';
 
 const ST = { pending: ['في انتظار الموافقة', 'warn'], approved: ['اتوافق ✅', 'ok'], rejected: ['اترفض', 'bad'], cancelled: ['اتلغى', ''] };
 

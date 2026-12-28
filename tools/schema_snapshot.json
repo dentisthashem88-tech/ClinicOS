@@ -337,7 +337,9 @@
   "clinicos_edit_visit_item",
   "clinicos_daily_account_changes",
   "clinicos_can_edit_item",
-  "clinicos_log_item_change"
+  "clinicos_log_item_change",
+  "clinicos_doctor_profile",
+  "clinicos_doctors_overview"
  ],
  "tables": [
   "branch_access",

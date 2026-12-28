@@ -1,9 +1,9 @@
 /* Reception: today's patients on one screen — arrived, in the chair, pay, book the next visit. */
-import { sb, state, can, h, q, rpc, run, toast, tm, money, statusBadge, waLink, members, doctors, formModal, fetchAll, medAlerts, alertLine } from '../core.js?v=54359ee-2612280952';
-import { cachedLoad, doOrQueue, enqueue, pendingStatus, offline, outbox, onOfflineChange, readSnap, saveSnap } from '../offline.js?v=54359ee-2612280952';
-import { bookAppointment } from './appointments.js?v=54359ee-2612280952';
-import { newPatient } from './patients.js?v=54359ee-2612280952';
-import { go } from '../app.js?v=54359ee-2612280952';
+import { sb, state, can, h, q, rpc, run, toast, tm, money, statusBadge, waLink, members, doctors, formModal, fetchAll, medAlerts, alertLine } from '../core.js?v=900282a-2612281220';
+import { cachedLoad, doOrQueue, enqueue, pendingStatus, offline, outbox, onOfflineChange, readSnap, saveSnap } from '../offline.js?v=900282a-2612281220';
+import { bookAppointment } from './appointments.js?v=900282a-2612281220';
+import { newPatient } from './patients.js?v=900282a-2612281220';
+import { go } from '../app.js?v=900282a-2612281220';
 
 export async function receptionPage() {
   const wrap = h('div', {});

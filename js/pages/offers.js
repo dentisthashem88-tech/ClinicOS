@@ -1,5 +1,5 @@
 // Offers / promotions: write each offer, tag bookings with it, and see which offer brought the most patients.
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, badge } from '../core.js?v=54359ee-2612280952';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, badge } from '../core.js?v=900282a-2612281220';
 
 export const CHANNELS = [['', '—'], ['facebook', 'فيسبوك'], ['instagram', 'انستجرام'], ['tiktok', 'تيك توك'], ['whatsapp', 'واتساب'], ['google', 'جوجل'], ['flyer', 'فلاير / يافطة'], ['referral', 'ترشيح'], ['other', 'أخرى']];
 const CH = Object.fromEntries(CHANNELS);

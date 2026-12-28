@@ -1,34 +1,34 @@
-import { cashPage } from './pages/cash.js?v=54359ee-2612280952';
-import { receptionPage } from './pages/reception.js?v=54359ee-2612280952';
-import { followupPage } from './pages/followup.js?v=54359ee-2612280952';
-import { offersPage } from './pages/offers.js?v=54359ee-2612280952';
-import { feedbackButton } from './feedback.js?v=54359ee-2612280952';
-import { applySavedIcon, updateAppIcon } from './appicon.js?v=54359ee-2612280952';
-import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js?v=54359ee-2612280952';
-import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel, APP_VERSION } from './core.js?v=54359ee-2612280952';
-import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js?v=54359ee-2612280952';
-import { dashboardPage } from './pages/dashboard.js?v=54359ee-2612280952';
-import { patientsPage, patientPage } from './pages/patients.js?v=54359ee-2612280952';
-import { appointmentsPage } from './pages/appointments.js?v=54359ee-2612280952';
-import { billingPage, invoicePage } from './pages/billing.js?v=54359ee-2612280952';
-import { insurancePage } from './pages/insurance.js?v=54359ee-2612280952';
-import { labPage } from './pages/lab.js?v=54359ee-2612280952';
-import { inventoryPage } from './pages/inventory.js?v=54359ee-2612280952';
-import { expensesPage } from './pages/expenses.js?v=54359ee-2612280952';
-import { pricingPage } from './pages/pricing.js?v=54359ee-2612280952';
-import { packagesPage } from './pages/derma.js?v=54359ee-2612280952';
-import { hrPage } from './pages/hr.js?v=54359ee-2612280952';
-import { checkinPage } from './pages/attendance.js?v=54359ee-2612280952';
-import { myEarningsPage } from './pages/earnings.js?v=54359ee-2612280952';
-import { bell } from './notify.js?v=54359ee-2612280952';
-import { guidePage } from './pages/guide.js?v=54359ee-2612280952';
+import { cashPage } from './pages/cash.js?v=900282a-2612281220';
+import { receptionPage } from './pages/reception.js?v=900282a-2612281220';
+import { followupPage } from './pages/followup.js?v=900282a-2612281220';
+import { offersPage } from './pages/offers.js?v=900282a-2612281220';
+import { feedbackButton } from './feedback.js?v=900282a-2612281220';
+import { applySavedIcon, updateAppIcon } from './appicon.js?v=900282a-2612281220';
+import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js?v=900282a-2612281220';
+import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel, APP_VERSION } from './core.js?v=900282a-2612281220';
+import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js?v=900282a-2612281220';
+import { dashboardPage } from './pages/dashboard.js?v=900282a-2612281220';
+import { patientsPage, patientPage } from './pages/patients.js?v=900282a-2612281220';
+import { appointmentsPage } from './pages/appointments.js?v=900282a-2612281220';
+import { billingPage, invoicePage } from './pages/billing.js?v=900282a-2612281220';
+import { insurancePage } from './pages/insurance.js?v=900282a-2612281220';
+import { labPage } from './pages/lab.js?v=900282a-2612281220';
+import { inventoryPage } from './pages/inventory.js?v=900282a-2612281220';
+import { expensesPage } from './pages/expenses.js?v=900282a-2612281220';
+import { pricingPage } from './pages/pricing.js?v=900282a-2612281220';
+import { packagesPage } from './pages/derma.js?v=900282a-2612281220';
+import { hrPage } from './pages/hr.js?v=900282a-2612281220';
+import { checkinPage } from './pages/attendance.js?v=900282a-2612281220';
+import { myFilePage, doctorsPage } from './pages/doctorfile.js?v=900282a-2612281220';
+import { bell } from './notify.js?v=900282a-2612281220';
+import { guidePage } from './pages/guide.js?v=900282a-2612281220';
 navigator.serviceWorker?.addEventListener?.('message', (e) => { if (e.data?.type === 'push') window.__bellRefresh?.(); });
-import { staffPage } from './pages/staff.js?v=54359ee-2612280952';
-import { reportsPage } from './pages/reports.js?v=54359ee-2612280952';
-import { messagesPage } from './pages/messages.js?v=54359ee-2612280952';
-import { auditPage } from './pages/audit.js?v=54359ee-2612280952';
-import { settingsPage } from './pages/settings.js?v=54359ee-2612280952';
-import { subscriptionPage } from './pages/subscription.js?v=54359ee-2612280952';
+import { staffPage } from './pages/staff.js?v=900282a-2612281220';
+import { reportsPage } from './pages/reports.js?v=900282a-2612281220';
+import { messagesPage } from './pages/messages.js?v=900282a-2612281220';
+import { auditPage } from './pages/audit.js?v=900282a-2612281220';
+import { settingsPage } from './pages/settings.js?v=900282a-2612281220';
+import { subscriptionPage } from './pages/subscription.js?v=900282a-2612281220';
 
 const ROUTES = [
   { sep: 'العمل اليومي' },
@@ -39,7 +39,8 @@ const ROUTES = [
   { path: 'patient', hidden: true, perm: 'patients.read', page: patientPage },
   { path: 'followup', t: 'متابعة المرضى', icon: '📞', perm: 'appointments.write', mod: 'appointments', page: followupPage },
   { path: 'offers', t: 'العروض', icon: '🎁', perm: ['offers.manage', 'reports.financial'], mod: 'appointments', page: offersPage },
-  { path: 'my-earnings', t: 'حساباتي', icon: '💰', doctor: true, page: myEarningsPage },
+  { path: 'my-earnings', t: 'ملفي وحساباتي', icon: '💰', doctor: true, page: myFilePage },
+  { path: 'doctors', t: 'ملفات الأطباء', icon: '👨‍⚕️', perm: 'payroll.manage', page: doctorsPage },
   { path: 'lab', t: 'المعمل والأشعة', icon: '🧪', perm: 'lab.read', mod: 'lab', page: labPage },
   { sep: 'المالية' },
   { path: 'billing', t: 'الفواتير', icon: '🧾', perm: 'billing.read', mod: 'billing', page: billingPage },

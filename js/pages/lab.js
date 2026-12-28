@@ -1,4 +1,4 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, dt, d, badge, errText, money, doctors } from '../core.js?v=54359ee-2612280952';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, dt, d, badge, errText, money, doctors } from '../core.js?v=900282a-2612281220';
 
 const LAB_ST = { requested: 'مطلوب', collected: 'تم أخذ العينة/الطبعة', processing: 'جاري التنفيذ', ready: 'جاهز', delivered: 'تم التسليم', cancelled: 'ملغي' };
 const NEXT = { requested: ['collected', 'cancelled'], collected: ['processing', 'cancelled'], processing: ['ready'], ready: ['delivered'] };
