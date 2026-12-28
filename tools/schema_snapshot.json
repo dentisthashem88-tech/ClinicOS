@@ -332,7 +332,9 @@
   "clinicos_set_appointment_offer",
   "clinicos_offers_report",
   "clinicos_add_visit_custom",
-  "clinicos_patient_case_doctor"
+  "clinicos_patient_case_doctor",
+  "clinicos_visit_item_detail",
+  "clinicos_edit_visit_item"
  ],
  "tables": [
   "branch_access",

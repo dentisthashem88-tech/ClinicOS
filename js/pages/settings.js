@@ -1,9 +1,9 @@
-import { TIMEZONES, deviceTz } from '../core.js?v=c8fa9d2-2612280809';
-import { etaCard } from './etasettings.js?v=c8fa9d2-2612280809';
-import { updateAppIcon } from '../appicon.js?v=c8fa9d2-2612280809';
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js?v=c8fa9d2-2612280809';
-import { branchCheckinCard, hrPolicyCard } from './attendance.js?v=c8fa9d2-2612280809';
-import { onlineSlotsCard, copyLink } from './onlineslots.js?v=c8fa9d2-2612280809';
+import { TIMEZONES, deviceTz } from '../core.js?v=62a9b39-2612280945';
+import { etaCard } from './etasettings.js?v=62a9b39-2612280945';
+import { updateAppIcon } from '../appicon.js?v=62a9b39-2612280945';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, statusBadge, badge, fetchAll, exportWorkbook } from '../core.js?v=62a9b39-2612280945';
+import { branchCheckinCard, hrPolicyCard } from './attendance.js?v=62a9b39-2612280945';
+import { onlineSlotsCard, copyLink } from './onlineslots.js?v=62a9b39-2612280945';
 
 export async function settingsPage() {
   const c = state.clinic.clinic_id;

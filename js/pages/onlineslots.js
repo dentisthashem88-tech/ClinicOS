@@ -1,5 +1,5 @@
 /* Online booking times per doctor and day + copy link */
-import { sb, state, h, q, run, toast, table, formModal, doctors } from '../core.js?v=c8fa9d2-2612280809';
+import { sb, state, h, q, run, toast, table, formModal, doctors } from '../core.js?v=62a9b39-2612280945';
 
 const DAYN = { 6: 'السبت', 0: 'الأحد', 1: 'الإثنين', 2: 'الثلاثاء', 3: 'الأربعاء', 4: 'الخميس', 5: 'الجمعة' };
 const ORDER = [6, 0, 1, 2, 3, 4, 5];

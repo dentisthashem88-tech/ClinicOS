@@ -1,7 +1,7 @@
 /* Services performed in the visit → priced lines on the patient's open invoice (doctor & reception), contract vs patient. */
-import { sb, q, d, state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=c8fa9d2-2612280809';
-import { go } from '../app.js?v=c8fa9d2-2612280809';
-import { payModal } from './billing.js?v=c8fa9d2-2612280809';
+import { sb, q, d, state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=62a9b39-2612280945';
+import { go } from '../app.js?v=62a9b39-2612280945';
+import { payModal } from './billing.js?v=62a9b39-2612280945';
 
 export const payerOf = (p) => rpc('clinicos_patient_payer', { p_patient: p.id }).catch(() => null);
 
@@ -82,11 +82,33 @@ export async function addCustomModal(p, after) {
 export async function chargesTab(p, redraw) {
   const [payer, rows] = await Promise.all([payerOf(p), rpc('clinicos_patient_open_charges', { p_patient: p.id }).catch((e) => { throw e; })]);
   const canBill = can('billing.write');
-  const edit = (r) => formModal('تعديل ' + r.description, [
-    { k: 'd', t: `الخصم (السعر ${money(r.list_price * r.quantity)})`, type: 'number', step: 'any', min: 0, value: r.discount_amount },
-    { k: 'n', t: 'سبب الخصم', full: true, value: r.discount_note || '' },
-    ...(payer ? [{ k: 'on', t: 'الحساب', type: 'select', full: true, value: r.on_contract ? '1' : '0', options: [['1', 'على التعاقد: ' + payer.payer], ['0', 'على حساب المريض']] }] : [])],
-    async (v) => { await rpc('clinicos_update_visit_item', { p_item: r.item_id, p_discount_amount: +v.d || 0, p_discount_note: v.n || null, p_on_contract: payer ? v.on === '1' : null, p_doctor: null }); toast('تم التعديل'); redraw(); });
+  const edit = (r) => run(async () => {
+    const [x, svc, docs] = await Promise.all([rpc('clinicos_visit_item_detail', { p_item: r.item_id }), services().catch(() => []), doctors()]);
+    const priced = svc.filter((s) => s.active && s.branch_price != null);
+    const locked = x.plan_linked || x.package_linked;
+    const fields = [
+      ...(x.service_id && !locked ? [{ k: 's', t: 'الخدمة', type: 'select', full: true, value: x.service_id,
+        options: [...(priced.some((s) => s.id === x.service_id) ? [] : [[x.service_id, x.description]]), ...priced.map((s) => [s.id, s.name + ' — ' + money(s.branch_price)])] }] : []),
+      { k: 'desc', t: 'التفاصيل (اللي بتظهر في الفاتورة)', full: true, value: x.description, req: true },
+      { k: 'qty', t: 'العدد', type: 'number', min: 1, step: 'any', value: x.quantity },
+      { k: 'price', t: 'السعر للواحد' + (x.official_price != null ? ' (سعر القائمة ' + money(x.official_price) + ')' : ''), type: 'number', step: 'any', min: 0, value: x.price, req: true },
+      { k: 'd', t: 'الخصم (مبلغ)', type: 'number', step: 'any', min: 0, value: x.discount },
+      { k: 'n', t: 'سبب الخصم', value: x.discount_note || '' },
+      { k: 'doc', t: 'الطبيب اللي عمل الخدمة', type: 'select', full: true, req: !!x.service_id, value: x.doctor || '', options: [['', x.service_id ? '— اختار الطبيب —' : '— بدون طبيب —'], ...docs.map((d) => [d.doctor_id, d.label])] },
+      ...(payer ? [{ k: 'on', t: 'الحساب', type: 'select', full: true, value: r.on_contract ? '1' : '0', options: [['1', 'على التعاقد: ' + payer.payer], ['0', 'على حساب المريض']] }] : [])];
+    if (locked) toast('البند مربوط بخطة علاج أو باقة — تقدر تعدّل السعر والتفاصيل، بس الخدمة نفسها ما تتغيرش');
+    formModal('✏️ تعديل البند', fields, async (v) => {
+      const svcChanged = x.service_id && v.s && v.s !== x.service_id;
+      const res = await rpc('clinicos_edit_visit_item', { p_item: r.item_id, p_service: svcChanged ? v.s : null,
+        p_quantity: +v.qty || 1,
+        p_price: svcChanged && +v.price === +x.price ? null : +v.price,
+        p_description: svcChanged && v.desc === x.description ? null : v.desc,
+        p_discount: svcChanged && +v.d === +x.discount ? null : (+v.d || 0),
+        p_discount_note: v.n ?? '', p_doctor: v.doc || null });
+      if (payer && (v.on === '1') !== !!r.on_contract) await rpc('clinicos_update_visit_item', { p_item: r.item_id, p_discount_amount: null, p_discount_note: null, p_on_contract: v.on === '1', p_doctor: null });
+      toast('تم تعديل البند — الصافي ' + money(res?.net)); redraw();
+    }, 'حفظ التعديل');
+  });
   const total = rows.reduce((s, r) => s + +r.net, 0), onContract = rows.filter((r) => r.on_contract).reduce((s, r) => s + +r.net, 0);
   const invoiceId = rows[0]?.invoice_id;
   return h('div', {},
