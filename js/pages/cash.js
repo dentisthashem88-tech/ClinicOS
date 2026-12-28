@@ -1,5 +1,5 @@
 /* Daily cash drawer closing: what should be in the drawer vs what was counted. */
-import { fxMoney, sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, confirmReason } from '../core.js?v=da804cb-2612272126';
+import { fxMoney, sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, badge, confirmReason } from '../core.js?v=c8fa9d2-2612280809';
 
 const METHOD = { cash: 'كاش', card: 'فيزا', bank: 'تحويل بنكي', wallet: 'محفظة', insurance: 'تأمين/تعاقد' };
 const todayStr = () => new Date().toLocaleDateString('en-CA');

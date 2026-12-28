@@ -1,5 +1,5 @@
 /* A doctor's own earnings: commission rules, monthly totals (earned / paid / due) and each service that earned money. */
-import { sb, state, h, q, rpc, table, money, d, badge, today, exportBtn, exportCSV } from '../core.js?v=da804cb-2612272126';
+import { sb, state, h, q, rpc, table, money, d, badge, today, exportBtn, exportCSV } from '../core.js?v=c8fa9d2-2612280809';
 
 const MODEL = { percent: 'نسبة من قيمة الخدمة', fixed: 'مبلغ ثابت لكل خدمة', mixed: 'نسبة + مبلغ ثابت' };
 const monthName = (m) => new Date(m + '-01T12:00:00').toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });

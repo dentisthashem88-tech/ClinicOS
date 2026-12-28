@@ -1,6 +1,7 @@
 /* Services performed in the visit → priced lines on the patient's open invoice (doctor & reception), contract vs patient. */
-import { state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=da804cb-2612272126';
-import { go } from '../app.js?v=da804cb-2612272126';
+import { sb, q, d, state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=c8fa9d2-2612280809';
+import { go } from '../app.js?v=c8fa9d2-2612280809';
+import { payModal } from './billing.js?v=c8fa9d2-2612280809';
 
 export const payerOf = (p) => rpc('clinicos_patient_payer', { p_patient: p.id }).catch(() => null);
 
@@ -107,5 +108,63 @@ export async function chargesTab(p, redraw) {
       h('b', {}, 'الإجمالي: ' + money(total)), payer ? h('span', {}, 'منها على التعاقد: ' + money(onContract) + ' — على المريض: ' + money(total - onContract)) : null,
       h('span', { class: 'spacer' }),
       can('billing.read') && invoiceId ? h('button', { class: 'btn primary', onclick: () => go('invoice/' + invoiceId) }, '🧾 الفاتورة والتحصيل') : null) : null,
+    can('billing.read') ? await paymentsCard(p, payer, rows, total - onContract, invoiceId, redraw) : null,
     h('p', { class: 'muted', style: 'font-size:12px' }, 'الخدمات بتتسجل على فاتورة المريض المفتوحة، والاستقبال بيشوفها جاهزة للتحصيل. السعر بييجي من قائمة أسعار الفرع. نسبة الطبيب بتتسجل لوحدها لما الفاتورة تتدفع بالكامل.'));
+}
+
+const METHOD_AR = { cash: 'نقدي', card: 'بطاقة', bank: 'تحويل', wallet: 'محفظة', insurance: 'تأمين' };
+
+/** Payments next to the services: what is due now, earlier unpaid invoices, and quick pay (full or part). */
+async function paymentsCard(p, payer, rows, openDue, draftId, redraw) {
+  const canPay = can('payments.record'), canIssue = can('billing.write');
+  const unpaid = await q(sb.from('clinicos_invoices').select('id, number, status, issued_at, branch_id').eq('patient_id', p.id).in('status', ['issued', 'part_paid']).order('issued_at')).catch(() => []);
+  const bals = await Promise.all(unpaid.map((i) => rpc('clinicos_invoice_balance', { p_invoice: i.id }).catch(() => null)));
+  const open = unpaid.map((i, k) => ({ ...i, total: +(bals[k]?.total || 0), paid: +(bals[k]?.paid || 0), balance: Math.max(0, +(bals[k]?.balance || 0)) })).filter((i) => i.balance > 0.004);
+  const oldDue = open.reduce((s, i) => s + i.balance, 0);
+  const pays = await q(sb.from('clinicos_invoice_payments').select('id, amount, method, created_at, clinicos_invoices!inner(number, patient_id)')
+    .eq('clinicos_invoices.patient_id', p.id).order('created_at', { ascending: false }).limit(8)).catch(() => []);
+  const revs = pays.length ? await q(sb.from('clinicos_invoice_payment_reversals').select('payment_id').in('payment_id', pays.map((x) => x.id))).catch(() => []) : [];
+  const reversed = new Set(revs.map((r) => r.payment_id));
+  const nowDue = rows.length ? openDue : 0;
+  const grand = nowDue + oldDue;
+
+  // pay the services just recorded: issue the open invoice, then take the money on it
+  const payOpen = (full) => run(async () => {
+    if (!draftId) return;
+    await rpc('clinicos_issue_invoice', { p_invoice: draftId });
+    if (payer) { toast('اتصدرت الفاتورة — كمّل التحصيل (نصيب المريض والتعاقد) من صفحة الفاتورة'); return go('invoice/' + draftId); }
+    payModal(draftId, full ? nowDue : null, false, redraw);
+    redraw();
+  });
+  const payOld = (i, full) => payModal(i.id, full ? i.balance : null, false, redraw);
+
+  const btns = (onFull, onPart, disabled) => canPay ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+    h('button', { class: 'btn primary', disabled, onclick: onFull }, '💵 دفع المبلغ كامل'),
+    h('button', { class: 'btn', disabled, onclick: onPart }, '💳 دفعة جزء')) : null;
+
+  return h('div', { class: 'card', style: 'margin-top:12px;border:2px solid #14b8a6' },
+    h('h3', { style: 'margin-top:0' }, '💰 المدفوعات والتحصيل'),
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:10px' },
+      h('div', { class: 'pstat' }, h('div', { class: 'muted' }, 'الخدمات اللي اتسجلت دلوقتي'), h('b', {}, money(nowDue))),
+      h('div', { class: 'pstat' }, h('div', { class: 'muted' }, 'باقي من فواتير قبل كده'), h('b', { style: oldDue ? 'color:#b45309' : '' }, money(oldDue))),
+      h('div', { class: 'pstat', style: 'background:#e6f6f4' }, h('div', { class: 'muted' }, 'المطلوب من المريض'), h('b', { style: 'color:#0f766e;font-size:18px' }, money(grand)))),
+    rows.length ? h('div', { style: 'margin-bottom:10px' },
+      h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'الخدمات الجديدة' + (payer ? ' (نصيب المريض بعد التعاقد ' + money(nowDue) + ')' : '') + ':'),
+      canPay && canIssue ? btns(() => payOpen(true), () => payOpen(false), false) : h('div', { class: 'muted', style: 'font-size:13px' }, 'التحصيل بيكون من الاستقبال.'),
+      canPay && canIssue ? h('div', { class: 'muted', style: 'font-size:12px;margin-top:4px' }, 'لما تدفع، الخدمات دي بتتقفل في فاتورة. لو اتعملت خدمات تانية بعد كده بتنزل في فاتورة جديدة.') : null) : null,
+    open.length ? h('div', { style: 'margin-bottom:10px' }, h('div', { style: 'font-weight:600;margin-bottom:6px' }, 'فواتير لسه عليها فلوس:'),
+      ...open.map((i) => h('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #eef2f6' },
+        h('div', { style: 'flex:1 1 180px' }, h('a', { href: '#/invoice/' + i.id }, 'فاتورة #' + i.number), h('span', { class: 'muted', style: 'font-size:12px' }, ' · ' + d(i.issued_at)),
+          h('div', { style: 'font-size:13px' }, 'الإجمالي ' + money(i.total) + ' · اتدفع ' + money(i.paid) + ' · ', h('b', { style: 'color:#b45309' }, 'الباقي ' + money(i.balance)))),
+        canPay ? h('div', { class: 'row', style: 'gap:4px' },
+          h('button', { class: 'btn sm primary', onclick: () => payOld(i, true) }, 'ادفع الباقي'),
+          h('button', { class: 'btn sm', onclick: () => payOld(i, false) }, 'دفعة')) : null))) : null,
+    !rows.length && !open.length ? h('div', { class: 'muted', style: 'margin-bottom:8px' }, '✅ مفيش فلوس مطلوبة من المريض دلوقتي.') : null,
+    pays.length ? h('details', {}, h('summary', { style: 'cursor:pointer' }, 'آخر المدفوعات (' + pays.length + ')'),
+      table([
+        { t: 'التاريخ', f: (x) => dt(x.created_at) },
+        { t: 'المبلغ', f: (x) => reversed.has(x.id) ? h('s', { class: 'muted' }, money(x.amount)) : h('b', {}, money(x.amount)) },
+        { t: 'الطريقة', f: (x) => METHOD_AR[x.method] || x.method },
+        { t: 'الفاتورة', f: (x) => '#' + (x.clinicos_invoices?.number ?? '') },
+        { t: '', f: (x) => reversed.has(x.id) ? badge('مرتجع', 'warn') : '' }], pays)) : null);
 }

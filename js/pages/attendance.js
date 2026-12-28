@@ -1,5 +1,5 @@
 /* Attendance rules: location / QR check-in, late-early-overtime-absence adjustments with owner approval. */
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=da804cb-2612272126';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=c8fa9d2-2612280809';
 
 /* ---------- phone helpers ---------- */
 export function getPos() {
