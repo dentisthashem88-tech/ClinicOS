@@ -334,7 +334,10 @@
   "clinicos_add_visit_custom",
   "clinicos_patient_case_doctor",
   "clinicos_visit_item_detail",
-  "clinicos_edit_visit_item"
+  "clinicos_edit_visit_item",
+  "clinicos_daily_account_changes",
+  "clinicos_can_edit_item",
+  "clinicos_log_item_change"
  ],
  "tables": [
   "branch_access",

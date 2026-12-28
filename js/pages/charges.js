@@ -1,7 +1,7 @@
 /* Services performed in the visit → priced lines on the patient's open invoice (doctor & reception), contract vs patient. */
-import { sb, q, d, state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=62a9b39-2612280945';
-import { go } from '../app.js?v=62a9b39-2612280945';
-import { payModal } from './billing.js?v=62a9b39-2612280945';
+import { sb, q, d, state, can, h, rpc, run, toast, table, formModal, money, dt, badge, services, doctors, errText } from '../core.js?v=54359ee-2612280952';
+import { go } from '../app.js?v=54359ee-2612280952';
+import { payModal } from './billing.js?v=54359ee-2612280952';
 
 export const payerOf = (p) => rpc('clinicos_patient_payer', { p_patient: p.id }).catch(() => null);
 
@@ -82,6 +82,8 @@ export async function addCustomModal(p, after) {
 export async function chargesTab(p, redraw) {
   const [payer, rows] = await Promise.all([payerOf(p), rpc('clinicos_patient_open_charges', { p_patient: p.id }).catch((e) => { throw e; })]);
   const canBill = can('billing.write');
+  // editing / removing a line needs the edit permission; whoever added it can fix it within 15 minutes
+  const canEditItem = (r) => (canBill || r.mine) && (can('billing.edit_items') || (r.mine && Date.now() - new Date(r.added_at).getTime() < 15 * 60000));
   const edit = (r) => run(async () => {
     const [x, svc, docs] = await Promise.all([rpc('clinicos_visit_item_detail', { p_item: r.item_id }), services().catch(() => []), doctors()]);
     const priced = svc.filter((s) => s.active && s.branch_price != null);
@@ -122,7 +124,7 @@ export async function chargesTab(p, redraw) {
       { t: 'الخصم', f: (r) => +r.discount_amount ? h('span', {}, h('b', { style: 'color:#b42318' }, '− ' + money(r.discount_amount)), r.discount_note ? h('div', { class: 'muted', style: 'font-size:12px' }, r.discount_note) : '') : '—' },
       { t: 'الصافي', f: (r) => h('b', {}, money(r.net)) },
       { t: 'على', f: (r) => r.on_contract ? badge('🤝 ' + (r.payer_name || 'التعاقد'), 'info') : badge('المريض', '') },
-      { t: '', f: (r) => canBill || r.mine ? h('div', { class: 'row', style: 'gap:4px' },
+      { t: '', f: (r) => canEditItem(r) ? h('div', { class: 'row', style: 'gap:4px' },
         h('button', { class: 'btn sm', onclick: () => edit(r) }, 'تعديل'),
         h('button', { class: 'btn sm danger', onclick: () => { if (confirm('شيل "' + r.description + '" من الحساب؟')) run(async () => { await rpc('clinicos_remove_visit_item', { p_item: r.item_id }); redraw(); }, 'اتشالت'); } }, '✕')) : '' }],
       rows, 'مفيش خدمات مفتوحة على المريض — اضغط «＋ خدمة اتعملت»'),

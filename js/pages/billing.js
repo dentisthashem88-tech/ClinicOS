@@ -1,5 +1,5 @@
-import { sb, state, can, h, q, rpc, run, doctors, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js?v=62a9b39-2612280945';
-import { setTitle } from '../app.js?v=62a9b39-2612280945';
+import { sb, state, can, h, q, rpc, run, doctors, toast, table, formModal, modal, confirmReason, money, d, dt, statusBadge, services, exportCSV, CUR, CUR_NAME, fxMoney, currencyLabel, exportBtn, printDoc, esc, errText, badge, members, waLink, fetchAll } from '../core.js?v=54359ee-2612280952';
+import { setTitle } from '../app.js?v=54359ee-2612280952';
 
 const METHODS = [['cash', 'نقدي'], ['card', 'بطاقة'], ['bank', 'تحويل بنكي / إنستاباي'], ['wallet', 'محفظة إلكترونية'], ['insurance', 'تأمين / نقابة']];
 
@@ -184,7 +184,7 @@ export async function invoicePage({ id, refresh }) {
         if (!draft || !payer || !can('billing.write')) return lab;
         return h('button', { class: 'btn sm', title: 'تحويل', onclick: () => run(async () => { await rpc('clinicos_update_visit_item', { p_item: r.id, p_discount_amount: null, p_discount_note: null, p_on_contract: !r.coverage_id, p_doctor: null }); refresh(); }, r.coverage_id ? 'اتحولت على المريض' : 'اتحولت على التعاقد') }, lab, ' ⇄');
       } },
-      { t: '', f: (r) => draft && can('billing.write') ? h('button', { class: 'btn sm', onclick: () => formModal('خصم على ' + r.description, [
+      { t: '', f: (r) => draft && can('billing.write') && (can('billing.edit_items') || (r.added_by === state.user.id && Date.now() - new Date(r.added_at).getTime() < 15 * 60000)) ? h('button', { class: 'btn sm', onclick: () => formModal('خصم على ' + r.description, [
         { k: 'd', t: `الخصم (السعر ${money((r.list_price ?? r.unit_price) * r.quantity)})`, type: 'number', step: 'any', min: 0, value: r.discount_amount }, { k: 'n', t: 'السبب', full: true, value: r.discount_note || '' }],
         async (v) => { await rpc('clinicos_update_visit_item', { p_item: r.id, p_discount_amount: +v.d || 0, p_discount_note: v.n || null, p_on_contract: null, p_doctor: null }); refresh(); }) }, 'خصم') : '' }],
       items, 'لا توجد بنود — أضف خدمة')),
