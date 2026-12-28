@@ -342,7 +342,8 @@
   "clinicos_doctors_overview",
   "clinicos_pay_overview",
   "clinicos_set_pay",
-  "clinicos_set_service_implant_cost"
+  "clinicos_set_service_implant_cost",
+  "clinicos_refresh_payroll"
  ],
  "tables": [
   "branch_access",

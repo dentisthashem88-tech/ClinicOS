@@ -1,8 +1,8 @@
-import { payTab } from './paytab.js?v=b3b49b3-2612281335';
-import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=b3b49b3-2612281335';
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=b3b49b3-2612281335';
-import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=b3b49b3-2612281335';
-import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=b3b49b3-2612281335';
+import { payTab } from './paytab.js?v=5e1c298-2612281535';
+import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=5e1c298-2612281535';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=5e1c298-2612281535';
+import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=5e1c298-2612281535';
+import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=5e1c298-2612281535';
 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
@@ -124,8 +124,9 @@ export async function hrPage() {
   }
   async function adj() { return adjustmentsTab({ c, emps, draw }); }
   async function payroll() {
-    const [runs, slipsAll, es] = await Promise.all([q(sb.from('clinicos_payroll_runs').select('*').eq('clinic_id', c).order('period', { ascending: false })),
-      q(sb.from('clinicos_payslips').select('*').eq('clinic_id', c)), emps()]);
+    const [runs, slipsAll, es, pendAdj] = await Promise.all([q(sb.from('clinicos_payroll_runs').select('*').eq('clinic_id', c).order('period', { ascending: false })),
+      q(sb.from('clinicos_payslips').select('*').eq('clinic_id', c)), emps(),
+      q(sb.from('clinicos_attendance_adjustments').select('work_date').eq('clinic_id', c).eq('status', 'pending')).catch(() => [])]);
     const names = Object.fromEntries(es.map((e) => [e.id, e.full_name])); const empOf = Object.fromEntries(es.map((e) => [e.id, e]));
     const slips = slipsAll.filter((s) => who === 'all' || (empOf[s.employee_id]?.staff_type || 'staff') === who);
     const wrap = h('div', {}, h('button', { class: 'btn primary', onclick: () => formModal('مسير مرتبات جديد', [{ k: 'period', t: 'الشهر', type: 'month', req: true, value: today().slice(0, 7) }], async (v) => {
@@ -137,10 +138,19 @@ export async function hrPage() {
     for (const r of runs) {
       const ss = slips.filter((s) => s.run_id === r.id); const net = ss.reduce((s, x) => s + +x.base_amount + +x.bonus - +x.deductions, 0);
       wrap.append(h('div', { class: 'card', style: 'margin-top:10px' }, h('div', { class: 'row' }, h('b', {}, 'مرتبات ' + r.period), statusBadge(r.status), h('span', { class: 'spacer' }), h('b', {}, money(r.approved_net ?? net)),
+        r.status === 'draft' ? h('button', { class: 'btn sm', title: 'يضيف أي موظف بمرتب ناقص، ويحدّث المرتب الأساسي لو اتغير، ويشيل اللي ساب أو بقى بالنسبة بس', onclick: () => run(async () => { const x = await rpc('clinicos_refresh_payroll', { p_run: r.id });
+          toast(`اتحدّث الكشف: اتضاف ${x.added}، اتعدّل مرتب ${x.updated}، اتشال ${x.removed}` + (x.kept ? ` (${x.kept} ساب أو بقى بالنسبة بس وعليه مكافأة أو خصم — راجعه)` : '')); draw(); }) }, '🔄 تحديث الكشف') : null,
         r.status === 'draft' ? h('button', { class: 'btn sm', onclick: () => run(async () => { const x = await rpc('clinicos_hr_apply_to_payroll', { p_run: r.id });
           toast(`اتضاف إضافي ${money(x.overtime)} وخصومات ${money(x.deductions)} من البنود المؤكدة`); draw(); }) }, '⬇️ إضافة الخصومات والإضافي المؤكدة') : null,
         r.status === 'draft' ? h('button', { class: 'btn sm primary', onclick: () => run(async () => { await rpc('clinicos_approve_payroll', { p_run: r.id }); draw(); }, 'تم الاعتماد') }, 'اعتماد') : null,
         r.status === 'approved' ? h('button', { class: 'btn sm', onclick: () => formModal('تسجيل صرف المرتبات', [{ k: 'ref', t: 'مرجع الصرف (6 أحرف على الأقل)', req: true }], async (v) => { await rpc('clinicos_record_payroll_paid', { p_run: r.id, p_reference: v.ref }); draw(); }) }, 'تسجيل الصرف') : null),
+        (() => { const m0 = r.period.slice(0, 7); const n = pendAdj.filter((a) => String(a.work_date).slice(0, 7) === m0).length;
+          const missing = es.filter((e) => e.active && +e.base_salary > 0 && e.pay_type !== 'commission' && !ss.some((x) => x.employee_id === e.id));
+          const changed = ss.filter((x) => empOf[x.employee_id] && +empOf[x.employee_id].base_salary !== +x.base_amount && empOf[x.employee_id].pay_type !== 'commission');
+          return r.status === 'draft' && (n || missing.length || changed.length) ? h('div', { class: 'alert', style: 'margin:8px 0' },
+            missing.length ? h('div', {}, '⚠️ مش موجودين في الكشف: ', h('b', {}, missing.map((e) => e.full_name + ' (' + money(e.base_salary) + ')').join('، ')), ' — اضغط «🔄 تحديث الكشف».') : null,
+            changed.length ? h('div', {}, '⚠️ المرتب اتغير بعد عمل الكشف: ', changed.map((x) => names[x.employee_id]).join('، '), ' — اضغط «🔄 تحديث الكشف».') : null,
+            n ? h('div', {}, `⏱️ فيه ${n} بند حضور (تأخير/غياب/إضافي) في الشهر ده لسه مستني مراجعة في «الخصومات والإضافي» — اللي مش متأكد مش هينزل في المرتب.`) : null) : null; })(),
         table([{ t: 'الموظف', f: (s) => names[s.employee_id] }, { t: 'الأساسي', f: (s) => money(s.base_amount) }, { t: 'مكافآت', f: (s) => money(s.bonus) }, { t: 'خصومات', f: (s) => money(s.deductions) },
           { t: 'الصافي', f: (s) => money(+s.base_amount + +s.bonus - +s.deductions) },
           { t: 'ملاحظة', f: (s) => s.note ? h('span', { style: 'font-size:12px' }, s.note) : '' },

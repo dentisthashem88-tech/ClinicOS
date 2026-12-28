@@ -1,7 +1,7 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js?v=b3b49b3-2612281335';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js?v=5e1c298-2612281535';
 
 const ask = (msg, yes = 'أيوه، احذف') => new Promise((res) => formModal('تأكيد', [{ full: true, node: h('p', { style: 'margin:0' }, msg) }], async () => res(true), yes));
-import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js?v=b3b49b3-2612281335';
+import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js?v=5e1c298-2612281535';
 
 let svcSearch = '', svcGroup = '', svcFlag = '';
 const svcSel = new Set();
