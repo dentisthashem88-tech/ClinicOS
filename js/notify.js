@@ -1,5 +1,5 @@
 /* Notifications: the bell in the top bar (in-app list) + Web Push on this device (phone / computer). */
-import { sb, state, h, q, rpc, toast, errText } from './core.js?v=900282a-2612281220';
+import { sb, state, h, q, rpc, toast, errText } from './core.js?v=d01b4c3-2612281320';
 
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;

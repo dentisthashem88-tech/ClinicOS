@@ -1,5 +1,5 @@
 // ClinicOS Platform Console — separate from the clinic app
-import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR, changePasswordModal, exportCSV, esc, ensureLegal } from '../core.js?v=900282a-2612281220';
+import { sb, h, rpc, q, run, toast, errText, table, modal, form, formData, formModal, money, d, dt, statusBadge, badge, ROLE_AR, changePasswordModal, exportCSV, esc, ensureLegal } from '../core.js?v=d01b4c3-2612281320';
 
 const S = { user: null, role: null, products: [], modules: [] };
 const ROLES = { super_admin: 'مدير عام', license_manager: 'مسؤول التراخيص', finance_admin: 'مسؤول مالي', support_agent: 'دعم فني', security_auditor: 'مراجع أمني' };

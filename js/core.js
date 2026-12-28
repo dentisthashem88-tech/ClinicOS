@@ -1,7 +1,7 @@
-import { LEGAL_VERSION } from './legal.js?v=900282a-2612281220';
+import { LEGAL_VERSION } from './legal.js?v=d01b4c3-2612281320';
 /* supabase-js 2.45.4 is served from our own site (js/vendor) so an outside CDN outage can't stop the app */
 const { createClient } = window.supabase;
-import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=900282a-2612281220';
+import { SUPABASE_URL, SUPABASE_KEY, CURRENCY } from './config.js?v=d01b4c3-2612281320';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -61,7 +61,7 @@ function trTree(n) {
 }
 export const i18nReady = (async () => {
   if (lang() !== 'en') return;
-  try { DICT = (await import('./i18n/en.js?v=900282a-2612281220')).default; } catch { return; }
+  try { DICT = (await import('./i18n/en.js?v=d01b4c3-2612281320')).default; } catch { return; }
   const de = document.documentElement; de.lang = 'en'; de.dir = 'ltr'; de.classList.add('lang-en');
   // English digits and month names everywhere the screens format numbers and dates
   for (const [P, m] of [[Number.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleString'], [Date.prototype, 'toLocaleDateString'], [Date.prototype, 'toLocaleTimeString']]) {
@@ -139,6 +139,10 @@ const MSG = {
   'service doctor required': 'اختار الطبيب اللي عمل الخدمة — المريض ملوش موعد النهارده ولا خطة علاج على اسم طبيب',
   'linked item: service cannot change': 'البند ده مربوط بخطة علاج أو باقة — ما ينفعش تغيّر الخدمة، تقدر تعدّل السعر والتفاصيل بس',
   'edit items permission required': 'تعديل أو إلغاء الخدمات والأسعار محتاج صلاحية «تعديل وإلغاء الخدمات والأسعار» — اطلبها من المالك (اللي سجّل البند يقدر يصلّحه خلال ربع ساعة بس)',
+  'salary required': 'اكتب المرتب الشهري (أكبر من صفر)',
+  'salary needs an employee file': 'المرتب محتاج ملف موظف — ضيفه الأول من تبويب «الموظفين»',
+  'commission needs a login account': 'النسبة محتاجة الموظف يكون له حساب دخول مربوط بملفه',
+  'Missing compensation': 'اكتب النسبة أو المبلغ الثابت حسب طريقة الحساب',
   'cash day closed': 'يوم الخزنة ده اتقفل — افتحه الأول من «الخزنة» (إعادة فتح اليوم) وبعدين سجّل الحركة',
   'package sessions already used': 'الباقة اللي على الفاتورة دي اتاخد منها جلسات — ألغي الجلسات الأول من صفحة الباقات',
   'invalid timezone': 'التوقيت ده مش معروف',
@@ -493,7 +497,7 @@ export async function ensureLegal(app) {
       h('ul', {}, h('li', {}, h('a', { href: 'terms.html', target: '_blank' }, 'شروط الاستخدام واتفاقية معالجة البيانات')), h('li', {}, h('a', { href: 'privacy.html', target: '_blank' }, 'سياسة الخصوصية'))),
       h('label', { class: 'row', style: 'gap:8px;align-items:flex-start' }, chk, h('span', {}, 'قرأت وأوافق على شروط الاستخدام وسياسة الخصوصية (إصدار ' + LEGAL_VERSION + ')')),
       btn,
-      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=900282a-2612281220')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
+      h('button', { class: 'btn', style: 'width:100%;justify-content:center;margin-top:8px', onclick: async () => { if (!(await import('./offline.js?v=d01b4c3-2612281320')).clearDeviceData()) return; await sb.auth.signOut(); location.reload(); } }, 'تسجيل الخروج'))));
   });
 }
 
@@ -532,7 +536,7 @@ export async function medAlerts(ids) {
 export const alertLine = (txt) => txt ? h('div', { class: 'med-alert', role: 'alert', 'data-notr': '', style: 'background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;margin:4px 0' }, txt) : null;
 
 /* build version, rewritten by tools/stamp.py on every release */
-export const APP_VERSION = '900282a-2612281220';
+export const APP_VERSION = 'd01b4c3-2612281320';
 
 /* date with the weekday, for date-only values like work_date: «الخميس ٢٤/١٢/٢٠٢٦» */
 export const WEEKDAYS_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];

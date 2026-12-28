@@ -1,19 +1,20 @@
-import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=900282a-2612281220';
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=900282a-2612281220';
-import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=900282a-2612281220';
-import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=900282a-2612281220';
+import { payTab } from './paytab.js?v=d01b4c3-2612281320';
+import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=d01b4c3-2612281320';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=d01b4c3-2612281320';
+import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=d01b4c3-2612281320';
+import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=d01b4c3-2612281320';
 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
   const tabs = [['me', 'حضوري وإجازاتي', can('attendance.record')], ['emp', 'الموظفين', can('hr.read')], ['att', 'الحضور', can('attendance.manage')],
-    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['adj', '⏱️ الخصومات والإضافي', can('payroll.manage') || can('attendance.manage')], ['payroll', 'المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')],
+    ['leave', 'طلبات الإجازة', can('attendance.manage')], ['adj', '⏱️ الخصومات والإضافي', can('payroll.manage') || can('attendance.manage')], ['pay', '💼 المرتبات والنسب', can('payroll.manage')], ['payroll', 'كشف المرتبات', can('payroll.manage')], ['comm', 'عمولات الأطباء', can('payroll.manage')],
     ['bal', '🌴 رصيد الإجازات', can('attendance.manage') || can('hr.read')], ['roster', '📅 جدول الشيفتات', true], ['targets', '🎯 الأهداف', can('hr.read')]].filter((t) => t[2]);
   let tab = tabs[0][0], who = 'all';
   const bar = h('div', { class: 'tabs' }), body = h('div', {}), whoBox = h('div', {});
   const draw = async () => {
     bar.replaceChildren(...tabs.map(([k, t]) => h('button', { class: k === tab ? 'active' : '', onclick: () => { tab = k; draw(); } }, t)));
     whoBox.replaceChildren(['emp', 'att', 'leave', 'payroll'].includes(tab) ? whoSwitch(() => who, (v) => { who = v; draw(); }) : '');
-    try { body.replaceChildren(await ({ me, emp, att, leave, adj, payroll, comm, bal: () => balancesTab(c), roster: () => rosterTab(c), targets: () => targetsTab(c) })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
+    try { body.replaceChildren(await ({ me, emp, att, leave, adj, payroll, comm, pay: () => payTab(c, b), bal: () => balancesTab(c), roster: () => rosterTab(c), targets: () => targetsTab(c) })[tab]()); } catch (e) { body.replaceChildren(h('div', { class: 'empty' }, errText(e))); }
   };
   const emps = () => q(sb.from('clinicos_employees').select('*').eq('clinic_id', c).order('full_name'));
   const empsW = async () => (await emps()).filter(byWho(who));

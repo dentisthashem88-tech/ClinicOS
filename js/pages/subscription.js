@@ -1,4 +1,4 @@
-import { state, h, rpc, run, toast, table, formModal, money, d, statusBadge, errText } from '../core.js?v=900282a-2612281220';
+import { state, h, rpc, run, toast, table, formModal, money, d, statusBadge, errText } from '../core.js?v=d01b4c3-2612281320';
 
 export async function subscriptionPage({ refresh }) {
   const c = state.clinic.clinic_id;

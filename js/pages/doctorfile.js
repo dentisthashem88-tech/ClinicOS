@@ -1,8 +1,8 @@
 /* Doctor file: work done, money actually collected and the doctor's share, what patients still owe on his work,
    attendance and deductions / bonuses. The owner sees every doctor; a doctor sees only his own file.
    A salaried doctor sees his attendance, cases and deductions / bonuses — not the money of his cases. */
-import { state, h, rpc, table, money, d, badge, today } from '../core.js?v=900282a-2612281220';
-import { myEarningsPage } from './earnings.js?v=900282a-2612281220';
+import { state, h, rpc, table, money, d, badge, today } from '../core.js?v=d01b4c3-2612281320';
+import { myEarningsPage } from './earnings.js?v=d01b4c3-2612281320';
 
 const KIND = { commission: 'بالنسبة', salary: 'بمرتب', both: 'مرتب + نسبة', none: 'مفيش نظام حساب متسجل' };
 const STATUS = { present: ['حاضر', 'ok'], late: ['متأخر', 'warn'], absent: ['غايب', 'bad'], leave: ['إجازة', 'info'], half_day: ['نص يوم', 'warn'] };

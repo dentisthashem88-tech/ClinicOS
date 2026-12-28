@@ -1,6 +1,6 @@
 // WhatsApp messages sent from the clinic's own WhatsApp (click-to-chat). Nothing is sent automatically:
 // the composer opens WhatsApp with the text ready, and the user presses send.
-import { sb, state, h, q, toast, modal, form, formData, waNumber } from './core.js?v=900282a-2612281220';
+import { sb, state, h, q, toast, modal, form, formData, waNumber } from './core.js?v=d01b4c3-2612281320';
 
 let infoCache = null;
 export async function clinicInfo() {

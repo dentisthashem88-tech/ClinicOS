@@ -339,7 +339,9 @@
   "clinicos_can_edit_item",
   "clinicos_log_item_change",
   "clinicos_doctor_profile",
-  "clinicos_doctors_overview"
+  "clinicos_doctors_overview",
+  "clinicos_pay_overview",
+  "clinicos_set_pay"
  ],
  "tables": [
   "branch_access",
