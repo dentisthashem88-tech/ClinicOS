@@ -1,4 +1,4 @@
-import { state, h, rpc, table, dt, members, ROLE_AR } from '../core.js?v=d01b4c3-2612281320';
+import { state, h, rpc, table, dt, members, ROLE_AR } from '../core.js?v=b3b49b3-2612281335';
 
 const ACT = {
   'patient.created': 'إضافة مريض', 'patient.updated': 'تعديل مريض', 'patient.medical_profile_saved': 'تعديل التاريخ المرضي', 'dental_chart.recorded': 'تسجيل في رسم الأسنان',

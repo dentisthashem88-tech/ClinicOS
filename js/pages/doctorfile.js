@@ -1,8 +1,8 @@
 /* Doctor file: work done, money actually collected and the doctor's share, what patients still owe on his work,
    attendance and deductions / bonuses. The owner sees every doctor; a doctor sees only his own file.
    A salaried doctor sees his attendance, cases and deductions / bonuses — not the money of his cases. */
-import { state, h, rpc, table, money, d, badge, today } from '../core.js?v=d01b4c3-2612281320';
-import { myEarningsPage } from './earnings.js?v=d01b4c3-2612281320';
+import { state, h, rpc, table, money, d, badge, today } from '../core.js?v=b3b49b3-2612281335';
+import { myEarningsPage } from './earnings.js?v=b3b49b3-2612281335';
 
 const KIND = { commission: 'بالنسبة', salary: 'بمرتب', both: 'مرتب + نسبة', none: 'مفيش نظام حساب متسجل' };
 const STATUS = { present: ['حاضر', 'ok'], late: ['متأخر', 'warn'], absent: ['غايب', 'bad'], leave: ['إجازة', 'info'], half_day: ['نص يوم', 'warn'] };
@@ -20,8 +20,8 @@ const row = (...xs) => h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;m
 export function renderDoctorFile(p, { owner = false, month } = {}) {
   const dr = p.doctor || {}, w = p.work || {}, m = p.money, att = p.attendance, adj = p.adjustments, lines = p.payslip_lines || [];
   const self = !owner;
-  const kindLine = dr.kind === 'commission' ? `${dr.model === 'fixed' ? 'مبلغ ثابت ' + money(dr.fixed) + ' لكل خدمة' : 'نسبة ' + dr.percentage + '%'}${dr.model === 'mixed' ? ' + ' + money(dr.fixed) : ''}${dr.deduct_lab ? ' (بعد خصم المعمل)' : ''}`
-    : dr.kind === 'both' ? `مرتب ${dr.base_salary != null ? money(dr.base_salary) : ''} + نسبة ${dr.percentage}%${dr.deduct_lab ? ' (بعد خصم المعمل)' : ''}`
+  const kindLine = dr.kind === 'commission' ? `${dr.model === 'fixed' ? 'مبلغ ثابت ' + money(dr.fixed) + ' لكل خدمة' : 'نسبة ' + dr.percentage + '%'}${dr.model === 'mixed' ? ' + ' + money(dr.fixed) : ''}${dr.deduct_lab ? ' (بعد خصم المعمل والزرعة)' : ''}`
+    : dr.kind === 'both' ? `مرتب ${dr.base_salary != null ? money(dr.base_salary) : ''} + نسبة ${dr.percentage}%${dr.deduct_lab ? ' (بعد خصم المعمل والزرعة)' : ''}`
     : dr.kind === 'salary' ? `مرتب ${dr.base_salary != null ? money(dr.base_salary) : ''}` : 'مفيش نظام حساب متسجل — اتظبط من «الموظفين والحضور»';
   const bonuses = lines.filter((l) => l.kind === 'bonus').reduce((s, l) => s + +l.amount, 0);
   const slipDed = lines.filter((l) => l.kind === 'deduction').reduce((s, l) => s + +l.amount, 0);

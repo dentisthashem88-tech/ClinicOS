@@ -1,14 +1,14 @@
-import { installmentsTab } from './installments.js?v=d01b4c3-2612281320';
-import { packagesTab, aestheticTab, photosTab } from './derma.js?v=d01b4c3-2612281320';
-import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=d01b4c3-2612281320';
-import { setTitle, go } from '../app.js?v=d01b4c3-2612281320';
-import { consentFormHtml } from '../legal.js?v=d01b4c3-2612281320';
-import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=d01b4c3-2612281320';
-import { bookAppointment } from './appointments.js?v=d01b4c3-2612281320';
-import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=d01b4c3-2612281320';
-import { chartTab } from './odontogram.js?v=d01b4c3-2612281320';
-import { perioTab } from './perio.js?v=d01b4c3-2612281320';
-import { transferTab } from './transfer.js?v=d01b4c3-2612281320';
+import { installmentsTab } from './installments.js?v=b3b49b3-2612281335';
+import { packagesTab, aestheticTab, photosTab } from './derma.js?v=b3b49b3-2612281335';
+import { sb, state, can, h, q, rpc, run, toast, errText, table, formModal, confirmReason, modal, form, formData, money, d, dt, statusBadge, services, doctors, badge, st, exportCSV, exportBtn, printDoc, esc, members, waLink, today, fetchAll, medAlerts, alertLine } from '../core.js?v=b3b49b3-2612281335';
+import { setTitle, go } from '../app.js?v=b3b49b3-2612281335';
+import { consentFormHtml } from '../legal.js?v=b3b49b3-2612281335';
+import { clinicInfo, waComposer, rxText, sendAfterCare } from '../whatsapp.js?v=b3b49b3-2612281335';
+import { bookAppointment } from './appointments.js?v=b3b49b3-2612281335';
+import { chargesTab, payerBadge, payerOf, changePayer, addServiceModal } from './charges.js?v=b3b49b3-2612281335';
+import { chartTab } from './odontogram.js?v=b3b49b3-2612281335';
+import { perioTab } from './perio.js?v=b3b49b3-2612281335';
+import { transferTab } from './transfer.js?v=b3b49b3-2612281335';
 
 export const PATIENT_FIELDS = (p = {}) => [
   { k: 'full_name', t: 'الاسم بالكامل', req: true, value: p.full_name },
@@ -228,7 +228,7 @@ async function medicalTab(p, redraw) {
 }
 
 /* ---------- dental chart: see odontogram.js ---------- */
-export { CONDITIONS } from './odontogram.js?v=d01b4c3-2612281320';
+export { CONDITIONS } from './odontogram.js?v=b3b49b3-2612281335';
 
 /* ---------- treatment plans ---------- */
 async function plansTab(p, redraw) {

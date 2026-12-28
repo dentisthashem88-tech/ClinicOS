@@ -1,8 +1,8 @@
-import { payTab } from './paytab.js?v=d01b4c3-2612281320';
-import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=d01b4c3-2612281320';
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=d01b4c3-2612281320';
-import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=d01b4c3-2612281320';
-import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=d01b4c3-2612281320';
+import { payTab } from './paytab.js?v=b3b49b3-2612281335';
+import { balancesTab, myBalanceCard, rosterTab, targetsTab, myTargetsCard } from './hrplus.js?v=b3b49b3-2612281335';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, money, d, dt, tm, statusBadge, members, ROLE_AR, today, errText, dw } from '../core.js?v=b3b49b3-2612281335';
+import { punch, adjustmentsTab, myAdjustments, PROOF } from './attendance.js?v=b3b49b3-2612281335';
+import { whoSwitch, byWho, empExtraFields, empExtraValues, todayBoard, doctorDayOff, payslipModal, reviewModal, myMonthReport, PAY, TYPE } from './hrx.js?v=b3b49b3-2612281335';
 
 export async function hrPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
@@ -160,7 +160,7 @@ export async function hrPage() {
     const setComp = (u) => { const cur = comps.find((x) => x.user_id === u && x.branch_id === b) || {};
       formModal('عمولة ' + name(u) + ' في ' + state.branch.name, [{ k: 'model', t: 'طريقة الحساب', type: 'select', value: cur.model || 'percent', options: Object.entries(MODEL) },
         { k: 'pct', t: 'النسبة % من قيمة الخدمة', type: 'number', value: cur.percentage ?? 30, step: 'any' }, { k: 'fixed', t: 'مبلغ ثابت لكل خدمة', type: 'number', value: cur.fixed_amount ?? 0, step: 'any' },
-        { k: 'lab', t: '🦷 احسب النسبة بعد خصم تكلفة المعمل (تكلفة طلب المعمل المربوط بالخدمة، أو تكلفة المعمل المسجلة في الخدمة)', type: 'checkbox', full: true, value: !!cur.deduct_lab }],
+        { k: 'lab', t: '🦷 احسب النسبة بعد خصم تكلفة المعمل والزرعة (طلب المعمل المربوط بالخدمة أو تكلفة المعمل المسجلة فيها + تكلفة الزرعة المسجلة في الخدمة)', type: 'checkbox', full: true, value: cur.id ? !!cur.deduct_lab : true }],
         async (v) => { await rpc('clinicos_set_compensation', { p_clinic: c, p_branch: b, p_user: u, p_model: v.model, p_percentage: +v.pct || 0, p_fixed: +v.fixed || 0 });
           await rpc('clinicos_set_compensation_lab', { p_clinic: c, p_branch: b, p_user: u, p_deduct: !!v.lab }); toast('تم الحفظ'); draw(); }); };
     const unpaid = {}; earns.filter((e) => !e.paid_at).forEach((e) => { unpaid[e.doctor_id] = (unpaid[e.doctor_id] || 0) + +e.amount; });

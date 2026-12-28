@@ -1,7 +1,7 @@
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js?v=d01b4c3-2612281320';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, form, formData, money, members, badge } from '../core.js?v=b3b49b3-2612281335';
 
 const ask = (msg, yes = 'أيوه، احذف') => new Promise((res) => formModal('تأكيد', [{ full: true, node: h('p', { style: 'margin:0' }, msg) }], async () => res(true), yes));
-import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js?v=d01b4c3-2612281320';
+import { TEMPLATES, suggestTemplate, templateByKey, libraryPayload } from '../costlib.js?v=b3b49b3-2612281335';
 
 let svcSearch = '', svcGroup = '', svcFlag = '';
 const svcSel = new Set();
@@ -86,7 +86,7 @@ export async function pricingPage() {
           { t: 'الخدمة', f: (r) => h('div', {}, h('b', {}, r.service_name), cat[r.service_id] && svcGroup !== cat[r.service_id] ? h('span', { class: 'badge', style: 'margin-inline-start:6px;font-size:11px' }, '📁 ' + cat[r.service_id]) : null,
             r.cost_basis ? h('div', { class: 'muted', style: 'font-size:12px' }, 'على أساس: ' + r.cost_basis) : null) },
           { t: 'الخامات', f: (r) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); recipe(r); } }, money(r.material_cost), r.materials_count ? '' : ' ✏️') },
-          { t: 'هالك + معمل', f: (r) => money(+r.waste_cost + +r.lab_cost) },
+          { t: 'هالك + معمل + زرعة', f: (r) => money(+r.waste_cost + +r.lab_cost) },
           { t: 'وقت الكرسي', f: (r) => (r.chair_minutes || r.duration_minutes) + ' د = ' + money(r.overhead_cost) },
           { t: 'التكلفة', f: (r) => h('b', {}, money(r.total_cost)) },
           { t: 'السعر الحالي', f: (r) => h('div', {}, money(r.current_price), ps.auto_reprice ? h('div', { class: 'muted', style: 'font-size:11px' }, manual.has(r.service_id) || (!bsp.some((x) => x.service_id === r.service_id) && +r.current_price > 0) ? '✋ يدوي' : '🔄 تلقائي') : null) },
@@ -245,7 +245,8 @@ export async function pricingPage() {
       }, 'احسب التكلفة');
     }
 
-    function recipe(r) {
+    async function recipe(r) {
+      const sv = (await q(sb.from('clinicos_services').select('lab_cost, implant_cost, waste_cost').eq('id', r.service_id)))[0] || {};
       const mine = mats.filter((m) => m.service_id === r.service_id);
       const byCat = {};
       items.forEach((i) => (byCat[i.category || 'أخرى'] ||= []).push(i));
@@ -253,13 +254,15 @@ export async function pricingPage() {
         { full: true, node: h('p', { class: 'muted', style: 'margin:0' }, 'اكتب كام «استخدام» من كل خامة في الحالة الواحدة (1 = مريض واحد حسب عدد المرضى اللي العبوة بتكفيهم، 0.5 = نص، 3 = تلات مرات). سيبها فاضية لو مش مستخدمة.') },
         { k: 'chair', t: 'وقت الكرسي (دقيقة)', type: 'number', value: r.chair_minutes || r.duration_minutes },
         { k: 'waste', t: 'هالك (جنيه)', type: 'number', step: 'any', value: r.waste_cost || 0 },
-        { k: 'lab', t: 'تكلفة المعمل (جنيه)', type: 'number', step: 'any', value: r.lab_cost || 0 },
+        { k: 'lab', t: 'تكلفة المعمل (جنيه)', type: 'number', step: 'any', value: sv.lab_cost ?? r.lab_cost ?? 0 },
+        { k: 'implant', t: '🔩 تكلفة الزرعة / المكونات (جنيه) — بتتخصم قبل نسبة الطبيب زي المعمل', type: 'number', step: 'any', min: 0, value: sv.implant_cost || 0 },
         { k: 'basis', t: 'محسوبة على أساس', value: r.cost_basis || '' },
         ...Object.entries(byCat).flatMap(([cat, list]) => [{ full: true, node: h('h4', { style: 'margin:8px 0 0' }, cat) },
           ...list.map((i) => ({ k: 'i_' + i.id, t: `${i.name} — ${money(useCost(i))} للاستخدام`, type: 'number', step: 'any', value: mine.find((m) => m.item_id === i.id)?.quantity ?? '' }))])],
       async (v) => {
         const lines = items.filter((i) => v['i_' + i.id] !== '' && +v['i_' + i.id] > 0).map((i) => ({ item_id: i.id, quantity: +v['i_' + i.id] }));
         await rpc('clinicos_set_service_recipe', { p_service: r.service_id, p_lines: lines, p_waste: +v.waste || 0, p_lab: +v.lab || 0, p_chair_minutes: +v.chair || null, p_basis: v.basis || null });
+        if (+v.implant !== +(sv.implant_cost || 0)) await rpc('clinicos_set_service_implant_cost', { p_service: r.service_id, p_cost: +v.implant || 0 });
         toast('اتحفظت الخامات'); draw();
       }, 'حفظ');
       if (!items.length) toast('مفيش خامات في المخزن لسه — استخدم «📥 التكلفة من شيت التكاليف» الأول', true);

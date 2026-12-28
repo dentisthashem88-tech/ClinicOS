@@ -1,7 +1,7 @@
 /* One clear place for how every employee and doctor is paid: salary, commission percentage or fixed amount,
    and what each one is due this month. Saving updates the employee file and the commission rule together,
    so payroll, doctor files and commissions all use the same numbers. */
-import { state, h, rpc, run, toast, table, formModal, money, badge, today } from '../core.js?v=d01b4c3-2612281320';
+import { state, h, rpc, run, toast, table, formModal, money, badge, today } from '../core.js?v=b3b49b3-2612281335';
 
 const PT = { salary: 'مرتب', commission: 'نسبة / عمولة', both: 'مرتب + نسبة' };
 const MODEL = { percent: 'نسبة من قيمة الخدمة', fixed: 'مبلغ ثابت لكل خدمة', mixed: 'نسبة + مبلغ ثابت' };
@@ -19,7 +19,7 @@ export async function payTab(c, b) {
       if (r.pay_type === 'salary') return '—';
       if (!r.model) return h('span', { style: 'color:#b91c1c' }, 'مفيش نسبة متحددة');
       const t = r.model === 'percent' ? r.percentage + '%' : r.model === 'fixed' ? money(r.fixed_amount) + ' للخدمة' : r.percentage + '% + ' + money(r.fixed_amount);
-      return h('div', {}, h('b', {}, t), r.deduct_lab ? h('div', { class: 'muted', style: 'font-size:11px' }, 'بعد خصم المعمل') : null);
+      return h('div', {}, h('b', {}, t), r.deduct_lab ? h('div', { class: 'muted', style: 'font-size:11px' }, 'بعد خصم المعمل والزرعة') : null);
     };
     const edit = (r) => {
       const fields = [
@@ -29,7 +29,7 @@ export async function payTab(c, b) {
           { k: 'model', t: 'طريقة النسبة (للنسبة أو مرتب + نسبة)', type: 'select', value: r.model || 'percent', options: Object.entries(MODEL) },
           { k: 'pct', t: 'النسبة % من قيمة الخدمة', type: 'number', step: 'any', min: 0, max: 100, value: r.percentage ?? '' },
           { k: 'fixed', t: 'مبلغ ثابت لكل خدمة', type: 'number', step: 'any', min: 0, value: r.fixed_amount ?? '' },
-          { k: 'lab', t: '🦷 احسب النسبة بعد خصم تكلفة المعمل', type: 'checkbox', full: true, value: !!r.deduct_lab }] : []),
+          { k: 'lab', t: '🦷 احسب النسبة بعد خصم تكلفة المعمل والزرعة', type: 'checkbox', full: true, value: r.model ? !!r.deduct_lab : true }] : []),
       ];
       formModal('💼 حساب ' + r.name, fields, async (v) => {
         if (!owner && v.pt !== 'salary') throw new Error('النسب والعمولات المالك بس اللي يحددها');
