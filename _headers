@@ -14,3 +14,8 @@
   ! X-Frame-Options
   ! Content-Security-Policy
   Content-Security-Policy: object-src 'none'; base-uri 'self'
+
+/book
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: object-src 'none'; base-uri 'self'
