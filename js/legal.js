@@ -1,5 +1,7 @@
 // Shared legal texts. Bump LEGAL_VERSION together with clinicos_legal_versions() in the database.
-export const LEGAL_VERSION = '2026-12-05';
+export const LEGAL_VERSION = '2026-12-29';
+// The patient consent text did not change in 2026-12-29; keep its own version (clinicos_legal_versions()->>'consent').
+export const CONSENT_VERSION = '2026-12-05';
 
 export const CONSENT_POINTS = [
   'أوافق على أن تقوم العيادة بجمع بياناتي الشخصية وبياناتي الصحية (التاريخ المرضي، الحساسية، الأدوية، التشخيص، خطط العلاج، الأشعة والصور، والفواتير) وحفظها إلكترونيًا بغرض تقديم الرعاية الطبية لي ومتابعتها ومحاسبتي عليها.',
@@ -20,5 +22,5 @@ export function consentFormHtml(patient = {}) {
   <table style="margin-top:28px"><tr><td style="width:50%">توقيع المريض: ____________________</td><td>التاريخ: ____ / ____ / ________</td></tr>
   <tr><td colspan="2">في حالة كون المريض قاصرًا أو غير قادر على التوقيع — اسم ولي الأمر/الممثل القانوني وصلته بالمريض: ______________________________ التوقيع: ____________</td></tr>
   <tr><td>اسم الموظف المستلم: ____________________</td><td>التوقيع: ____________</td></tr></table>
-  <p style="font-size:12px;color:#888;margin-top:18px">نموذج إقرار الموافقة — إصدار ${LEGAL_VERSION}</p>`;
+  <p style="font-size:12px;color:#888;margin-top:18px">نموذج إقرار الموافقة — إصدار ${CONSENT_VERSION}</p>`;
 }
