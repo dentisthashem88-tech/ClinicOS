@@ -1,0 +1,16 @@
+# Security headers for Cloudflare Pages (read by Pages, not served as a page).
+# Safe for the app: no script/style/connect limits, so Supabase, Google Fonts,
+# esm.sh, WhatsApp links and the local ETA signer keep working.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+  Permissions-Policy: geolocation=(self), camera=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=()
+  Strict-Transport-Security: max-age=31536000
+
+# The booking page may be embedded in the clinic's own website.
+/book.html
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  Content-Security-Policy: object-src 'none'; base-uri 'self'
