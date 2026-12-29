@@ -9,7 +9,10 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+  // Page loads pass the original request: Cloudflare Pages redirects /x.html to /x, and a navigation
+  // answered with a followed redirect fails (ERR_FAILED), which broke the book.html link.
+  const net = e.request.mode === 'navigate' ? fetch(e.request) : fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' });
+  e.respondWith(net
     .then((r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)); } return r; })
     .catch(() => caches.match(e.request)));
 });
