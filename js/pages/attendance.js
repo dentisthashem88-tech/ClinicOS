@@ -1,5 +1,5 @@
 /* Attendance rules: location / QR check-in, late-early-overtime-absence adjustments with owner approval. */
-import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=ccc2b68-2612291133';
+import { sb, state, h, q, rpc, run, toast, table, form, formData, formModal, modal, money, d, statusBadge, badge, today, daysAgo, errText, printDoc, esc, exportBtn, exportCSV, dw, tm } from '../core.js?v=ccc2b68-2612291133';
 
 /* ---------- phone helpers ---------- */
 export function getPos() {
@@ -21,10 +21,78 @@ const QR_TTL = 15 * 60 * 1000;           // a scan is valid for 15 minutes
 export const saveScan = (b, t) => sessionStorage.setItem(QR_KEY(b), JSON.stringify({ t, at: Date.now() }));
 const scanned = (b) => { try { const s = JSON.parse(sessionStorage.getItem(QR_KEY(b)) || 'null'); return s && Date.now() - s.at < QR_TTL ? s.t : null; } catch { return null; } };
 
+/* ---------- in-app QR scanner ----------
+   The phone's own camera app often won't open the poster link (or opens it in another browser where the
+   staff member isn't signed in), so check-in/out can read the poster QR right inside the app. */
+let jsqrP = null;
+const loadJsQR = () => (jsqrP ||= import('https://esm.sh/jsqr@1.4.0').then((m) => m.default || m).catch(() => { jsqrP = null; return null; }));
+/** token from a scanned poster link (#/checkin?b=..&t=..) when it belongs to this branch */
+function tokenFromQr(text, branch) {
+  try {
+    const u = new URL(String(text).trim());
+    const p = new URLSearchParams((u.hash.split('?')[1]) || u.search.slice(1));
+    if (p.get('t') && (!branch || !p.get('b') || p.get('b') === branch)) return p.get('t');
+  } catch { /* not a link */ }
+  return null;
+}
+/** Opens the camera inside the app and resolves with the clinic QR token (or null if closed). */
+export function scanQrInApp(branch) {
+  return new Promise(async (resolve) => {
+    if (!navigator.mediaDevices?.getUserMedia) return resolve(null);
+    const video = h('video', { playsinline: true, muted: true, autoplay: true, style: 'width:100%;max-height:60vh;border-radius:10px;background:#000' });
+    video.muted = true; video.setAttribute('playsinline', '');
+    const msg = h('p', { class: 'muted', style: 'text-align:center' }, 'وجّه الكاميرا على كود QR المعلّق في العيادة…');
+    let stream = null, done = false;
+    const finish = (tok) => {
+      if (done) return; done = true;
+      try { stream?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      close(); resolve(tok);
+    };
+    const close = modal('📷 امسح كود العيادة', h('div', {}, video, msg));
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    } catch (e) {
+      msg.textContent = 'الموبايل رافض يفتح الكاميرا. اسمح للبرنامج بالكاميرا من إعدادات المتصفح (رمز القفل جنب العنوان ← الكاميرا ← سماح) وحاول تاني.';
+      done = true; resolve(null); return;
+    }
+    video.srcObject = stream;
+    try { await video.play(); } catch { /* autoplay handles it */ }
+    let detector = null;
+    try { if ('BarcodeDetector' in window) detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch { detector = null; }
+    const jsQR = detector ? null : await loadJsQR();
+    if (!detector && !jsQR) { msg.textContent = 'مش قادر أشغّل قارئ الكود — اتأكد إن النت شغال وحاول تاني.'; }
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let wrong = false;
+    const tick = async () => {
+      if (done) return;
+      if (!video.isConnected) return finish(null);           // window closed with «إغلاق»
+      try {
+        if (video.readyState >= 2 && video.videoWidth) {
+          let text = null;
+          if (detector) { const r = await detector.detect(video); text = r?.[0]?.rawValue || null; }
+          else if (jsQR) {
+            const w = Math.min(640, video.videoWidth), hh = Math.round(video.videoHeight * w / video.videoWidth);
+            canvas.width = w; canvas.height = hh; ctx.drawImage(video, 0, 0, w, hh);
+            const img = ctx.getImageData(0, 0, w, hh); text = jsQR(img.data, w, hh, { inversionAttempts: 'dontInvert' })?.data || null;
+          }
+          if (text) {
+            const tok = tokenFromQr(text, branch);
+            if (tok) { saveScan(branch, tok); return finish(tok); }
+            if (!wrong) { wrong = true; msg.textContent = 'الكود ده مش كود حضور العيادة — وجّه الكاميرا على الكود المعلّق جنب الباب.'; }
+          }
+        }
+      } catch { /* keep trying */ }
+      setTimeout(tick, 250);
+    };
+    tick();
+  });
+}
+
 /** Check in or out, collecting location and QR proof when the branch requires them. */
 export async function punch(kind, clinic, branch) {
   const rules = await rpc('clinicos_branch_checkin_rules', { p_branch: branch }).catch(() => null) || {};
-  const token = scanned(branch);
+  let token = scanned(branch);
+  if (rules.require_qr && !token) token = await scanQrInApp(branch);
   if (rules.require_qr && !token) throw new Error('scan the clinic QR code');
   let pos = {};
   if (rules.require_location) {

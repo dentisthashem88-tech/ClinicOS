@@ -30,7 +30,7 @@ export async function hrPage() {
       h('button', { class: 'btn primary', onclick: () => run(async () => { await punch('in', c, b); draw(); }, 'تم تسجيل الحضور') }, '✅ حضور'),
       h('button', { class: 'btn', onclick: () => run(async () => { await punch('out', c, b); draw(); }, 'تم تسجيل الانصراف') }, '🚪 انصراف'),
       h('button', { class: 'btn', onclick: () => leaveForm(null) }, '🌴 طلب إجازة / إذن')),
-      h('p', { class: 'muted', style: 'font-size:13px' }, 'لو العيادة طالبة كود QR: امسح الكود المعلّق في العيادة بكاميرا الموبايل. لو اتأخرت أو هتمشي بدري بإذن، اطلب "إذن تأخير" أو "إذن انصراف مبكر" عشان ما يتخصمش.'),
+      h('p', { class: 'muted', style: 'font-size:13px' }, 'لو العيادة طالبة كود QR: اضغط حضور أو انصراف والبرنامج هيفتح الكاميرا، وجّهها على الكود المعلّق في العيادة (اسمح بالكاميرا لو طلب). لو اتأخرت أو هتمشي بدري بإذن، اطلب "إذن تأخير" أو "إذن انصراف مبكر" عشان ما يتخصمش.'),
       h('h3', {}, 'آخر 31 يوم'), table([{ t: 'اليوم', f: (r) => dw(r.work_date) }, { t: 'حضور', f: (r) => tm(r.check_in) }, { t: 'انصراف', f: (r) => tm(r.check_out) },
         { t: 'الحالة', f: (r) => statusBadge(r.status) }, { t: 'تأخير', f: (r) => r.late_minutes ? r.late_minutes + ' د' : '' },
         { t: 'بدري', f: (r) => r.early_minutes ? r.early_minutes + ' د' : '' }, { t: 'إضافي', f: (r) => r.overtime_minutes ? r.overtime_minutes + ' د' : '' }], att),
