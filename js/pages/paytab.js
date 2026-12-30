@@ -1,7 +1,7 @@
 /* One clear place for how every employee and doctor is paid: salary, commission percentage or fixed amount,
    and what each one is due this month. Saving updates the employee file and the commission rule together,
    so payroll, doctor files and commissions all use the same numbers. */
-import { state, h, rpc, run, toast, table, formModal, money, badge, today } from '../core.js?v=ccc2b68-2612291133';
+import { state, h, rpc, run, toast, table, formModal, money, badge, today } from '../core.js?v=bee14b3-2612302009';
 
 const PT = { salary: 'مرتب', commission: 'نسبة / عمولة', both: 'مرتب + نسبة' };
 const MODEL = { percent: 'نسبة من قيمة الخدمة', fixed: 'مبلغ ثابت لكل خدمة', mixed: 'نسبة + مبلغ ثابت' };

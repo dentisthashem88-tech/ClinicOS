@@ -1,4 +1,4 @@
-import { sb, state, h, rpc, table, money, d, today, can, fetchAll, members, services, exportWorkbook, exportBtn } from '../core.js?v=ccc2b68-2612291133';
+import { sb, state, h, rpc, table, money, d, today, can, fetchAll, members, services, exportWorkbook, exportBtn } from '../core.js?v=bee14b3-2612302009';
 
 export async function reportsPage() {
   const c = state.clinic.clinic_id;
