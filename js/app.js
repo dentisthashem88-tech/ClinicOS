@@ -1,34 +1,34 @@
-import { cashPage } from './pages/cash.js?v=bee14b3-2612302009';
-import { receptionPage } from './pages/reception.js?v=bee14b3-2612302009';
-import { followupPage } from './pages/followup.js?v=bee14b3-2612302009';
-import { offersPage } from './pages/offers.js?v=bee14b3-2612302009';
-import { feedbackButton } from './feedback.js?v=bee14b3-2612302009';
-import { applySavedIcon, updateAppIcon } from './appicon.js?v=bee14b3-2612302009';
-import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js?v=bee14b3-2612302009';
-import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel, APP_VERSION } from './core.js?v=bee14b3-2612302009';
-import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js?v=bee14b3-2612302009';
-import { dashboardPage } from './pages/dashboard.js?v=bee14b3-2612302009';
-import { patientsPage, patientPage } from './pages/patients.js?v=bee14b3-2612302009';
-import { appointmentsPage } from './pages/appointments.js?v=bee14b3-2612302009';
-import { billingPage, invoicePage } from './pages/billing.js?v=bee14b3-2612302009';
-import { insurancePage } from './pages/insurance.js?v=bee14b3-2612302009';
-import { labPage } from './pages/lab.js?v=bee14b3-2612302009';
-import { inventoryPage } from './pages/inventory.js?v=bee14b3-2612302009';
-import { expensesPage } from './pages/expenses.js?v=bee14b3-2612302009';
-import { pricingPage } from './pages/pricing.js?v=bee14b3-2612302009';
-import { packagesPage } from './pages/derma.js?v=bee14b3-2612302009';
-import { hrPage } from './pages/hr.js?v=bee14b3-2612302009';
-import { checkinPage } from './pages/attendance.js?v=bee14b3-2612302009';
-import { myFilePage, doctorsPage } from './pages/doctorfile.js?v=bee14b3-2612302009';
-import { bell } from './notify.js?v=bee14b3-2612302009';
-import { guidePage } from './pages/guide.js?v=bee14b3-2612302009';
+import { cashPage } from './pages/cash.js?v=97e3fb0-2701012340';
+import { receptionPage } from './pages/reception.js?v=97e3fb0-2701012340';
+import { followupPage } from './pages/followup.js?v=97e3fb0-2701012340';
+import { offersPage } from './pages/offers.js?v=97e3fb0-2701012340';
+import { feedbackButton } from './feedback.js?v=97e3fb0-2701012340';
+import { applySavedIcon, updateAppIcon } from './appicon.js?v=97e3fb0-2701012340';
+import { offlineBar, flush, isNetErr, setOffline, offline, clearDeviceData } from './offline.js?v=97e3fb0-2701012340';
+import { sb, state, can, h, q, rpc, toast, errText, clearCache, ROLE_AR, writable, d, changePasswordModal, ensureLegal, i18nReady, lang, setLang, deviceTz, tzLabel, APP_VERSION } from './core.js?v=97e3fb0-2701012340';
+import { loginPage, onboardingPage, acceptInvitationFromUrl } from './pages/auth.js?v=97e3fb0-2701012340';
+import { dashboardPage } from './pages/dashboard.js?v=97e3fb0-2701012340';
+import { patientsPage, patientPage } from './pages/patients.js?v=97e3fb0-2701012340';
+import { appointmentsPage } from './pages/appointments.js?v=97e3fb0-2701012340';
+import { billingPage, invoicePage } from './pages/billing.js?v=97e3fb0-2701012340';
+import { insurancePage } from './pages/insurance.js?v=97e3fb0-2701012340';
+import { labPage } from './pages/lab.js?v=97e3fb0-2701012340';
+import { inventoryPage } from './pages/inventory.js?v=97e3fb0-2701012340';
+import { expensesPage } from './pages/expenses.js?v=97e3fb0-2701012340';
+import { pricingPage } from './pages/pricing.js?v=97e3fb0-2701012340';
+import { packagesPage } from './pages/derma.js?v=97e3fb0-2701012340';
+import { hrPage } from './pages/hr.js?v=97e3fb0-2701012340';
+import { checkinPage } from './pages/attendance.js?v=97e3fb0-2701012340';
+import { myFilePage, doctorsPage } from './pages/doctorfile.js?v=97e3fb0-2701012340';
+import { bell } from './notify.js?v=97e3fb0-2701012340';
+import { guidePage } from './pages/guide.js?v=97e3fb0-2701012340';
 navigator.serviceWorker?.addEventListener?.('message', (e) => { if (e.data?.type === 'push') window.__bellRefresh?.(); });
-import { staffPage } from './pages/staff.js?v=bee14b3-2612302009';
-import { reportsPage } from './pages/reports.js?v=bee14b3-2612302009';
-import { messagesPage } from './pages/messages.js?v=bee14b3-2612302009';
-import { auditPage } from './pages/audit.js?v=bee14b3-2612302009';
-import { settingsPage } from './pages/settings.js?v=bee14b3-2612302009';
-import { subscriptionPage } from './pages/subscription.js?v=bee14b3-2612302009';
+import { staffPage } from './pages/staff.js?v=97e3fb0-2701012340';
+import { reportsPage } from './pages/reports.js?v=97e3fb0-2701012340';
+import { messagesPage } from './pages/messages.js?v=97e3fb0-2701012340';
+import { auditPage } from './pages/audit.js?v=97e3fb0-2701012340';
+import { settingsPage } from './pages/settings.js?v=97e3fb0-2701012340';
+import { subscriptionPage } from './pages/subscription.js?v=97e3fb0-2701012340';
 
 const ROUTES = [
   { sep: 'العمل اليومي' },
@@ -74,6 +74,8 @@ const allowed = (r) => {
 applySavedIcon();
 
 export function go(path) { location.hash = '#/' + path; }
+/* routes this user may open, in menu order, grouped by the menu's separators — used by the home page icon grid */
+export function navRoutes() { return ROUTES.filter((r) => r.sep || (r.path && !r.hidden && r.path !== 'dashboard' && allowed(r))); }
 
 async function loadContext() {
   let snap = null;

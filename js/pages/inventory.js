@@ -1,5 +1,5 @@
-import { linkServicesModal } from './itemlinks.js?v=bee14b3-2612302009';
-import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, errText } from '../core.js?v=bee14b3-2612302009';
+import { linkServicesModal } from './itemlinks.js?v=97e3fb0-2701012340';
+import { sb, state, can, h, q, rpc, run, toast, table, formModal, confirmReason, money, d, statusBadge, badge, errText } from '../core.js?v=97e3fb0-2701012340';
 
 export async function inventoryPage() {
   const c = state.clinic.clinic_id, b = state.branch.id;
